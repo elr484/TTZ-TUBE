@@ -20,11 +20,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz20';
+  const VER = '1.15.2-ttz21';
   function ttzLog(event, detail) {
     try {
       const m = (location.hash || location.search || '').match(/[?&]v=([^&]+)/);
@@ -139,10 +140,29 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   injectTtzTheme();
   document.addEventListener('DOMContentLoaded', injectTtzTheme);
 
+  // Only apply solid-black watch-mode (and clock hide) once a real video frame
+  // is decoded and playing. Flipping html.ttz-watching on hashchange alone
+  // caused a solid black screen before the first frame (regression since ttz19).
+  let _cachedVid = null;
+  function videoIsReady(vid) {
+    return !!(vid && vid.readyState >= 2 && vid.videoWidth > 0 && !vid.paused);
+  }
+  function bindWatchVideo(vid) {
+    if (!vid || vid.__ttzWatchBound) return;
+    vid.__ttzWatchBound = true;
+    ['playing', 'loadeddata', 'loadedmetadata', 'canplay', 'pause', 'waiting', 'emptied', 'ended', 'abort'].forEach((ev) => {
+      vid.addEventListener(ev, syncWatchMode);
+    });
+  }
   function syncWatchMode() {
     try {
-      const watching = (location.hash || '').includes('/watch');
-      document.documentElement.classList.toggle('ttz-watching', watching);
+      if (!_cachedVid || !_cachedVid.isConnected) {
+        _cachedVid = document.querySelector('video');
+      }
+      bindWatchVideo(_cachedVid);
+      const onWatch = (location.hash || '').includes('/watch');
+      const ready = onWatch && videoIsReady(_cachedVid);
+      document.documentElement.classList.toggle('ttz-watching', ready);
     } catch (e) {}
   }
   syncWatchMode();
@@ -171,20 +191,20 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + Obsidian Theme + 4K Watch-Mode + clock-off-on-watch active');
+  ttzLog('boot', 'TTZ-TUBE Shield + Obsidian Theme + 4K Watch-Mode (frame-gated) + clock-off-on-watch active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
   let lastSbCheck = 0;
-  let _cachedVid = null;
   let _tickCount = 0;
   setInterval(() => {
     try {
       _tickCount++;
-      syncWatchMode();
       if (!_cachedVid || !_cachedVid.isConnected) {
         _cachedVid = document.querySelector('video');
       }
+      bindWatchVideo(_cachedVid);
+      syncWatchMode();
       const vid2 = _cachedVid;
       if (!vid2 || vid2.readyState === 0) return;
       if (_tickCount % 2 === 0) {
