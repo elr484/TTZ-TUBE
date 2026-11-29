@@ -18,11 +18,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz18';
+  const VER = '1.15.2-ttz19';
   function ttzLog(event, detail) {
     try {
       const m = (location.hash || location.search || '').match(/[?&]v=([^&]+)/);
@@ -45,6 +46,13 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
           radial-gradient(ellipse at 16% 12%, rgba(168, 85, 247, 0.28) 0%, transparent 52%),
           radial-gradient(ellipse at 86% 86%, rgba(139, 92, 246, 0.24) 0%, transparent 55%),
           linear-gradient(155deg, #070412 0%, #15082e 50%, #1d0a3d 100%) !important;
+      }
+      /* Pure black solid background during /watch playback so 4K video uses direct hardware overlay scanout (zero 4K gradient compositing!) */
+      html.ttz-watching,
+      html.ttz-watching body,
+      html.ttz-watching ytlr-app {
+        background: #000000 !important;
+        background-image: none !important;
       }
       #container,
       ytlr-browse-response,
@@ -119,6 +127,16 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   injectTtzTheme();
   document.addEventListener('DOMContentLoaded', injectTtzTheme);
 
+  function syncWatchMode() {
+    try {
+      const watching = (location.hash || '').includes('/watch');
+      document.documentElement.classList.toggle('ttz-watching', watching);
+    } catch (e) {}
+  }
+  syncWatchMode();
+  window.addEventListener('hashchange', syncWatchMode);
+  window.addEventListener('popstate', syncWatchMode);
+
   // 1. Auto-heal TizenTube AdBlock & SponsorBlock config if anything ever resets them
   try {
     const raw = localStorage.getItem('ytaf-configuration');
@@ -141,27 +159,36 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TizenTube (TTZ) Shield + Obsidian Theme active');
+  ttzLog('boot', 'TTZ-TUBE Shield + Obsidian Theme + 4K Watch-Mode active');
 
-  // 2. Sneaky Ad Auto-Correction Watcher (catches & skips any video ad that slips past JSON.parse)
+  // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
   let lastSbCheck = 0;
+  let _cachedVid = null;
+  let _tickCount = 0;
   setInterval(() => {
     try {
-      const vid2 = document.querySelector('video');
+      _tickCount++;
+      syncWatchMode();
+      if (!_cachedVid || !_cachedVid.isConnected) {
+        _cachedVid = document.querySelector('video');
+      }
+      const vid2 = _cachedVid;
       if (!vid2 || vid2.readyState === 0) return;
-      const adEl = document.querySelector('.ad-showing, .ad-interrupting, .ytp-ad-player-overlay, ytlr-ad-overlay-renderer');
-      if (adEl) {
-        const skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, [aria-label*="Skip Ad"], [aria-label*="Skip ad"]');
-        if (skipBtn && typeof skipBtn.click === 'function') skipBtn.click();
-        if (isFinite(vid2.duration) && vid2.duration > 0 && vid2.currentTime < vid2.duration - 0.3) {
-          vid2.muted = true;
-          vid2.currentTime = Math.max(0, vid2.duration - 0.1);
-        }
-        const now = Date.now();
-        if (now - lastAdKillTs > 8000) {
-          lastAdKillTs = now;
-          ttzLog('ad_sneak_killed', 'Auto-skipped sneaky ad (' + (adEl.className || adEl.tagName) + ')');
+      if (_tickCount % 2 === 0) {
+        const adEl = document.querySelector('.ad-showing, .ad-interrupting, .ytp-ad-player-overlay, ytlr-ad-overlay-renderer');
+        if (adEl) {
+          const skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, [aria-label*="Skip Ad"], [aria-label*="Skip ad"]');
+          if (skipBtn && typeof skipBtn.click === 'function') skipBtn.click();
+          if (isFinite(vid2.duration) && vid2.duration > 0 && vid2.currentTime < vid2.duration - 0.3) {
+            vid2.muted = true;
+            vid2.currentTime = Math.max(0, vid2.duration - 0.1);
+          }
+          const now = Date.now();
+          if (now - lastAdKillTs > 8000) {
+            lastAdKillTs = now;
+            ttzLog('ad_sneak_killed', 'Auto-skipped sneaky ad (' + (adEl.className || adEl.tagName) + ')');
+          }
         }
       }
       if (window.sponsorblock && Array.isArray(window.sponsorblock.manualSkippableCategories) && window.sponsorblock.manualSkippableCategories.length > 0) {
