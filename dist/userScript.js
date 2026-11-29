@@ -23,11 +23,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz22';
+  const VER = '1.15.2-ttz23';
   function ttzLog(event, detail) {
     try {
       const m = (location.hash || location.search || '').match(/[?&]v=([^&]+)/);
@@ -193,8 +194,11 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }
   function ttzFilterFormatList(arr, codec, maxH) {
     if (!Array.isArray(arr) || !arr.length) return arr;
+    // SABR entries have no direct URLs. Mutating that list (or lying about
+    // isTypeSupported) made YouTube fall back to muxed 360p itag 18.
     const hasDirectUrl = arr.some((f) => f && f.url);
-    const out = arr.filter((f) => ttzKeepFormat(f, codec, maxH, hasDirectUrl));
+    if (!hasDirectUrl) return arr;
+    const out = arr.filter((f) => ttzKeepFormat(f, codec, maxH, true));
     const hadVideo = arr.some((f) => !ttzIsAudioMime(f && (f.mimeType || f.mime || '')));
     const hasVideo = out.some((f) => !ttzIsAudioMime(f && (f.mimeType || f.mime || '')));
     return (hadVideo && !hasVideo) ? arr : out;
@@ -210,97 +214,33 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
     return res;
   }
-  function ttzMimeAllowed(type) {
-    // Cap 4K VP9/AVC mime levels. Do NOT blanket-block AV1: av01.0.12M is used
-    // for both 4K (401) and 1440p (400), and rejecting all AV1 on this TV's
-    // SABR path falls back to muxed 360p AVC instead of VP9.
-    const mime = String(type || '');
-    const maxH = ttzMaxHeight();
-    if (maxH && isFinite(maxH) && maxH <= 1440) {
-      if (/vp09\.\d+\.(51|52|61|62)/i.test(mime)) return false;
-      if (/avc1\.6400(32|33|34|35)/i.test(mime)) return false;
-    }
-    return true;
-  }
-  if (!window.__ttzMseHooked) {
-    window.__ttzMseHooked = true;
-    try {
-      if (window.MediaSource && MediaSource.isTypeSupported) {
-        const _origMST = MediaSource.isTypeSupported.bind(MediaSource);
-        MediaSource.isTypeSupported = function(type) {
-          if (!ttzMimeAllowed(type)) return false;
-          return _origMST(type);
-        };
-      }
-    } catch (e) {}
-    try {
-      const proto = window.HTMLMediaElement && HTMLMediaElement.prototype;
-      if (proto && proto.canPlayType) {
-        const _origCPT = proto.canPlayType;
-        proto.canPlayType = function(type) {
-          if (!ttzMimeAllowed(type)) return '';
-          return _origCPT.call(this, type);
-        };
-      }
-    } catch (e) {}
-    try {
-      const mc = navigator.mediaCapabilities;
-      if (mc && typeof mc.decodingInfo === 'function') {
-        const _origDI = mc.decodingInfo.bind(mc);
-        mc.decodingInfo = function(cfg) {
-          return Promise.resolve(_origDI(cfg)).then(function(info) {
-            try {
-              const v = cfg && cfg.video;
-              const mime = String((v && (v.contentType || v.mimeType)) || '');
-              const h = (v && v.height) || 0;
-              const maxH = ttzMaxHeight();
-              const codec = ttzCodecPref();
-              const out = Object.assign({}, info);
-              if (maxH && isFinite(maxH) && (h > maxH || /vp09\.\d+\.(51|52|61|62)/i.test(mime))) {
-                out.supported = false;
-                out.smooth = false;
-                out.powerEfficient = false;
-                return out;
-              }
-              if ((codec === 'vp9' || codec === 'avc1') && /av01/i.test(mime)) {
-                out.smooth = false;
-                out.powerEfficient = false;
-              }
-              if (codec === 'vp9' && /vp9|vp09/i.test(mime) && (!h || !maxH || !isFinite(maxH) || h <= maxH) && out.supported !== false) {
-                out.smooth = true;
-                out.powerEfficient = true;
-              }
-              return out;
-            } catch (e) { return info; }
-          });
-        };
-      }
-    } catch (e) {}
-  }
   let _lastCapSig = '';
   function applyQualityCap() {
     try {
       const player = document.querySelector('.html5-video-player');
       if (!player) return;
       const maxH = ttzMaxHeight();
-      const codec = ttzCodecPref();
       if (!maxH || !isFinite(maxH)) return;
       const vid = document.querySelector('video');
       const overRes = !!(vid && vid.videoHeight && vid.videoHeight > maxH);
-      const sig = String(maxH) + '|' + codec;
-      if (_lastCapSig === sig && !overRes) return;
-      let maxId = maxH <= 720 ? 'hd720' : (maxH <= 1080 ? 'hd1080' : (maxH <= 1440 ? 'hd1440' : 'hd2160'));
+      let best = null;
       try {
         const data = typeof player.getAvailableQualityData === 'function' ? player.getAvailableQualityData() : [];
         if (Array.isArray(data)) {
-          let best = null;
           for (const d of data) {
             const h = parseInt(d.qualityLabel, 10) || 0;
             if (h && h <= maxH && (!best || h > best.h)) best = { h: h, quality: d.quality };
           }
-          if (best) maxId = best.quality;
         }
       } catch (e) {}
+      // Never lock the range to a provisional low ladder (e.g. only 360p listed
+      // at startup). That pinned tiny..medium and stuck playback on itag 18.
+      if (!best || best.h < 720) {
+        if (!overRes) return;
+      }
+      const maxId = best ? best.quality : (maxH <= 720 ? 'hd720' : (maxH <= 1080 ? 'hd1080' : (maxH <= 1440 ? 'hd1440' : 'hd2160')));
+      const sig = String(maxH) + '|' + maxId;
+      if (_lastCapSig === sig && !overRes) return;
       if (typeof player.setPlaybackQualityRange === 'function') {
         player.setPlaybackQualityRange('tiny', maxId);
       }
@@ -370,7 +310,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + 1440p max + VP9 enforce + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + 1440p cap via quality range (no MSE 4K lie) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
