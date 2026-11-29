@@ -21,11 +21,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz21';
+  const VER = '1.15.2-ttz22';
   function ttzLog(event, detail) {
     try {
       const m = (location.hash || location.search || '').match(/[?&]v=([^&]+)/);
@@ -140,6 +141,142 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   injectTtzTheme();
   document.addEventListener('DOMContentLoaded', injectTtzTheme);
 
+  function ttzReadCfg() {
+    try { return JSON.parse(localStorage.getItem('ytaf-configuration') || '{}') || {}; } catch (e) { return {}; }
+  }
+  function ttzCodecPref() {
+    const cfg = ttzReadCfg();
+    return String(cfg.preferredVideoCodec || cfg.videoPreferredCodec || 'vp9').toLowerCase();
+  }
+  function ttzMaxHeight() {
+    const q = String(ttzReadCfg().preferredVideoQuality || '1440p').toLowerCase();
+    if (q === 'auto') return Infinity;
+    const n = parseInt(q, 10);
+    return n > 0 ? n : 1440;
+  }
+  function ttzIsAudioMime(mime) {
+    return String(mime || '').toLowerCase().startsWith('audio/');
+  }
+  function ttzMimeMatchesCodec(mime, codec) {
+    const m = String(mime || '').toLowerCase();
+    const c = String(codec || '').toLowerCase();
+    if (!c || c === 'any') return true;
+    if (c === 'vp9') return m.indexOf('vp9') !== -1 || m.indexOf('vp09') !== -1;
+    if (c === 'av01') return m.indexOf('av01') !== -1 || /(?:^|[^a-z])av1(?:$|[^0-9])/.test(m);
+    if (c === 'avc1') return m.indexOf('avc1') !== -1 || m.indexOf('avc3') !== -1;
+    return m.indexOf(c) !== -1;
+  }
+  function ttzFormatHeight(f) {
+    if (!f) return 0;
+    if (f.height) return Number(f.height) || 0;
+    const n = parseInt(f.qualityLabel || f.quality || '', 10);
+    return n || 0;
+  }
+  const TTZ_UHD_ITAGS = { 266:1, 272:1, 313:1, 315:1, 337:1, 401:1, 402:1, 571:1, 697:1, 698:1 };
+  const TTZ_AV1_ITAGS = { 394:1, 395:1, 396:1, 397:1, 398:1, 399:1, 400:1, 401:1, 402:1, 571:1, 694:1, 695:1, 696:1, 697:1, 698:1, 699:1 };
+  function ttzKeepFormat(f, codec, maxH) {
+    if (!f) return false;
+    const mime = f.mimeType || f.mime || '';
+    if (ttzIsAudioMime(mime)) return true;
+    const h = ttzFormatHeight(f);
+    if (maxH && isFinite(maxH) && h > maxH) return false;
+    const itag = Number(f.itag);
+    if (maxH && isFinite(maxH) && maxH <= 1440 && TTZ_UHD_ITAGS[itag]) return false;
+    if (codec && codec !== 'any') {
+      if (mime && !ttzMimeMatchesCodec(mime, codec)) return false;
+      if ((codec === 'vp9' || codec === 'avc1') && TTZ_AV1_ITAGS[itag]) return false;
+    }
+    return true;
+  }
+  function ttzFilterFormatList(arr, codec, maxH) {
+    if (!Array.isArray(arr) || !arr.length) return arr;
+    const out = arr.filter((f) => ttzKeepFormat(f, codec, maxH));
+    const hadVideo = arr.some((f) => !ttzIsAudioMime(f && (f.mimeType || f.mime || '')));
+    const hasVideo = out.some((f) => !ttzIsAudioMime(f && (f.mimeType || f.mime || '')));
+    return (hadVideo && !hasVideo) ? arr : out;
+  }
+  function ttzFilterStreamingData(res) {
+    try {
+      const sd = res && res.streamingData;
+      if (!sd) return res;
+      const codec = ttzCodecPref();
+      const maxH = ttzMaxHeight();
+      if (sd.adaptiveFormats) sd.adaptiveFormats = ttzFilterFormatList(sd.adaptiveFormats, codec, maxH);
+      if (sd.formats) sd.formats = ttzFilterFormatList(sd.formats, codec, maxH);
+    } catch (e) {}
+    return res;
+  }
+  function ttzMimeAllowed(type) {
+    const mime = String(type || '');
+    const codec = ttzCodecPref();
+    const maxH = ttzMaxHeight();
+    if ((codec === 'vp9' || codec === 'avc1') && /av01|(?:^|[^a-z])av1(?:$|[^0-9])/i.test(mime)) return false;
+    if (maxH && isFinite(maxH) && maxH <= 1440) {
+      if (/vp09\.\d+\.(51|52|61|62)/i.test(mime)) return false;
+      if (/av01\.0\.(1[2-9]|[2-9]\d)M/i.test(mime)) return false;
+      if (/avc1\.6400(32|33|34|35)/i.test(mime)) return false;
+    }
+    return true;
+  }
+  if (!window.__ttzMseHooked) {
+    window.__ttzMseHooked = true;
+    try {
+      if (window.MediaSource && MediaSource.isTypeSupported) {
+        const _origMST = MediaSource.isTypeSupported.bind(MediaSource);
+        MediaSource.isTypeSupported = function(type) {
+          if (!ttzMimeAllowed(type)) return false;
+          return _origMST(type);
+        };
+      }
+    } catch (e) {}
+    try {
+      const proto = window.HTMLMediaElement && HTMLMediaElement.prototype;
+      if (proto && proto.canPlayType) {
+        const _origCPT = proto.canPlayType;
+        proto.canPlayType = function(type) {
+          if (!ttzMimeAllowed(type)) return '';
+          return _origCPT.call(this, type);
+        };
+      }
+    } catch (e) {}
+  }
+  let _lastCapSig = '';
+  function applyQualityCap() {
+    try {
+      const player = document.querySelector('.html5-video-player');
+      if (!player) return;
+      const maxH = ttzMaxHeight();
+      const codec = ttzCodecPref();
+      if (!maxH || !isFinite(maxH)) return;
+      const vid = document.querySelector('video');
+      const overRes = !!(vid && vid.videoHeight && vid.videoHeight > maxH);
+      let statsCodec = '';
+      try { if (typeof player.getStatsForNerds === 'function') statsCodec = String((player.getStatsForNerds() || {}).codecs || ''); } catch (e) {}
+      const wrongCodec = (codec === 'vp9' || codec === 'avc1') && /av01/i.test(statsCodec);
+      const sig = String(maxH) + '|' + codec;
+      if (_lastCapSig === sig && !overRes && !wrongCodec) return;
+      let maxId = maxH <= 720 ? 'hd720' : (maxH <= 1080 ? 'hd1080' : (maxH <= 1440 ? 'hd1440' : 'hd2160'));
+      try {
+        const data = typeof player.getAvailableQualityData === 'function' ? player.getAvailableQualityData() : [];
+        if (Array.isArray(data)) {
+          let best = null;
+          for (const d of data) {
+            const h = parseInt(d.qualityLabel, 10) || 0;
+            if (h && h <= maxH && (!best || h > best.h)) best = { h: h, quality: d.quality };
+          }
+          if (best) maxId = best.quality;
+        }
+      } catch (e) {}
+      if (typeof player.setPlaybackQualityRange === 'function') {
+        player.setPlaybackQualityRange('tiny', maxId);
+      }
+      if ((overRes || wrongCodec) && typeof player.setPlaybackQuality === 'function') {
+        player.setPlaybackQuality(maxId);
+      }
+      _lastCapSig = sig;
+    } catch (e) {}
+  }
+
   // Only apply solid-black watch-mode (and clock hide) once a real video frame
   // is decoded and playing. Flipping html.ttz-watching on hashchange alone
   // caused a solid black screen before the first frame (regression since ttz19).
@@ -185,13 +322,21 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         cfg.routeColor = 'transparent';
         cfg.focusContainerColor = '#0a142b';
       }
+      // One-time ttz22 defaults: cap at 1440p + VP9. Later Settings changes are honored.
+      if (!cfg.ttz22DefaultsApplied) {
+        cfg.preferredVideoQuality = '1440p';
+        cfg.preferredVideoCodec = 'vp9';
+        cfg.videoPreferredCodec = 'vp9';
+        cfg.ttz22DefaultsApplied = true;
+        healed.push('ttz22_1440p_vp9_defaults');
+      }
       localStorage.setItem('ytaf-configuration', JSON.stringify(cfg));
       if (healed.length > 0) {
         ttzLog('config_healed', 'Restored: ' + healed.join(', '));
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + Obsidian Theme + 4K Watch-Mode (frame-gated) + clock-off-on-watch active');
+  ttzLog('boot', 'TTZ-TUBE Shield + 1440p max + VP9 enforce + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
@@ -205,6 +350,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
       bindWatchVideo(_cachedVid);
       syncWatchMode();
+      if (_tickCount % 2 === 0) applyQualityCap();
       const vid2 = _cachedVid;
       if (!vid2 || vid2.readyState === 0) return;
       if (_tickCount % 2 === 0) {
@@ -352,6 +498,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   JSON.parse = function() {
     const res = _origParseTTZ.apply(this, arguments);
     try {
+      ttzFilterStreamingData(res);
       // 1. Background English caption track for automatic sponsor detection (CC stays OFF!)
       const capTracks = res && res.captions && res.captions.playerCaptionsTracklistRenderer && res.captions.playerCaptionsTracklistRenderer.captionTracks;
       if (Array.isArray(capTracks) && capTracks.length) {
