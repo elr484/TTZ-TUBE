@@ -22,6 +22,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
@@ -174,7 +175,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }
   const TTZ_UHD_ITAGS = { 266:1, 272:1, 313:1, 315:1, 337:1, 401:1, 402:1, 571:1, 697:1, 698:1 };
   const TTZ_AV1_ITAGS = { 394:1, 395:1, 396:1, 397:1, 398:1, 399:1, 400:1, 401:1, 402:1, 571:1, 694:1, 695:1, 696:1, 697:1, 698:1, 699:1 };
-  function ttzKeepFormat(f, codec, maxH) {
+  function ttzKeepFormat(f, codec, maxH, allowCodecFilter) {
     if (!f) return false;
     const mime = f.mimeType || f.mime || '';
     if (ttzIsAudioMime(mime)) return true;
@@ -182,7 +183,9 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     if (maxH && isFinite(maxH) && h > maxH) return false;
     const itag = Number(f.itag);
     if (maxH && isFinite(maxH) && maxH <= 1440 && TTZ_UHD_ITAGS[itag]) return false;
-    if (codec && codec !== 'any') {
+    // Only strip by codec when the list has direct URLs. SABR (no urls) ignores
+    // adaptiveFormats for codec selection; stripping av01 there left only muxed 360p.
+    if (allowCodecFilter && codec && codec !== 'any') {
       if (mime && !ttzMimeMatchesCodec(mime, codec)) return false;
       if ((codec === 'vp9' || codec === 'avc1') && TTZ_AV1_ITAGS[itag]) return false;
     }
@@ -190,7 +193,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }
   function ttzFilterFormatList(arr, codec, maxH) {
     if (!Array.isArray(arr) || !arr.length) return arr;
-    const out = arr.filter((f) => ttzKeepFormat(f, codec, maxH));
+    const hasDirectUrl = arr.some((f) => f && f.url);
+    const out = arr.filter((f) => ttzKeepFormat(f, codec, maxH, hasDirectUrl));
     const hadVideo = arr.some((f) => !ttzIsAudioMime(f && (f.mimeType || f.mime || '')));
     const hasVideo = out.some((f) => !ttzIsAudioMime(f && (f.mimeType || f.mime || '')));
     return (hadVideo && !hasVideo) ? arr : out;
@@ -207,13 +211,13 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     return res;
   }
   function ttzMimeAllowed(type) {
+    // Cap 4K VP9/AVC mime levels. Do NOT blanket-block AV1: av01.0.12M is used
+    // for both 4K (401) and 1440p (400), and rejecting all AV1 on this TV's
+    // SABR path falls back to muxed 360p AVC instead of VP9.
     const mime = String(type || '');
-    const codec = ttzCodecPref();
     const maxH = ttzMaxHeight();
-    if ((codec === 'vp9' || codec === 'avc1') && /av01|(?:^|[^a-z])av1(?:$|[^0-9])/i.test(mime)) return false;
     if (maxH && isFinite(maxH) && maxH <= 1440) {
       if (/vp09\.\d+\.(51|52|61|62)/i.test(mime)) return false;
-      if (/av01\.0\.(1[2-9]|[2-9]\d)M/i.test(mime)) return false;
       if (/avc1\.6400(32|33|34|35)/i.test(mime)) return false;
     }
     return true;
@@ -239,6 +243,39 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         };
       }
     } catch (e) {}
+    try {
+      const mc = navigator.mediaCapabilities;
+      if (mc && typeof mc.decodingInfo === 'function') {
+        const _origDI = mc.decodingInfo.bind(mc);
+        mc.decodingInfo = function(cfg) {
+          return Promise.resolve(_origDI(cfg)).then(function(info) {
+            try {
+              const v = cfg && cfg.video;
+              const mime = String((v && (v.contentType || v.mimeType)) || '');
+              const h = (v && v.height) || 0;
+              const maxH = ttzMaxHeight();
+              const codec = ttzCodecPref();
+              const out = Object.assign({}, info);
+              if (maxH && isFinite(maxH) && (h > maxH || /vp09\.\d+\.(51|52|61|62)/i.test(mime))) {
+                out.supported = false;
+                out.smooth = false;
+                out.powerEfficient = false;
+                return out;
+              }
+              if ((codec === 'vp9' || codec === 'avc1') && /av01/i.test(mime)) {
+                out.smooth = false;
+                out.powerEfficient = false;
+              }
+              if (codec === 'vp9' && /vp9|vp09/i.test(mime) && (!h || !maxH || !isFinite(maxH) || h <= maxH) && out.supported !== false) {
+                out.smooth = true;
+                out.powerEfficient = true;
+              }
+              return out;
+            } catch (e) { return info; }
+          });
+        };
+      }
+    } catch (e) {}
   }
   let _lastCapSig = '';
   function applyQualityCap() {
@@ -250,11 +287,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       if (!maxH || !isFinite(maxH)) return;
       const vid = document.querySelector('video');
       const overRes = !!(vid && vid.videoHeight && vid.videoHeight > maxH);
-      let statsCodec = '';
-      try { if (typeof player.getStatsForNerds === 'function') statsCodec = String((player.getStatsForNerds() || {}).codecs || ''); } catch (e) {}
-      const wrongCodec = (codec === 'vp9' || codec === 'avc1') && /av01/i.test(statsCodec);
       const sig = String(maxH) + '|' + codec;
-      if (_lastCapSig === sig && !overRes && !wrongCodec) return;
+      if (_lastCapSig === sig && !overRes) return;
       let maxId = maxH <= 720 ? 'hd720' : (maxH <= 1080 ? 'hd1080' : (maxH <= 1440 ? 'hd1440' : 'hd2160'));
       try {
         const data = typeof player.getAvailableQualityData === 'function' ? player.getAvailableQualityData() : [];
@@ -270,7 +304,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       if (typeof player.setPlaybackQualityRange === 'function') {
         player.setPlaybackQualityRange('tiny', maxId);
       }
-      if ((overRes || wrongCodec) && typeof player.setPlaybackQuality === 'function') {
+      if (overRes && typeof player.setPlaybackQuality === 'function') {
         player.setPlaybackQuality(maxId);
       }
       _lastCapSig = sig;
