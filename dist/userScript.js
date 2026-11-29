@@ -25,11 +25,14 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
+
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz24';
+  const VER = '1.15.2-ttz25';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -328,7 +331,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + full quality menu (no codec/range strip) + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
@@ -483,13 +486,112 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
   }
 
+
+  // 3. Drop Primetime Channels shelves / guide entries from browse, guide,
+  // and continuation JSON. CSS display:none leaves hidden rows in the TV
+  // spatial nav tree and can trap D-pad focus. Title match is
+  // /prime\s*time\s*channels/i so names like "MedPrepPrime" stay put.
+  // Never drop video tiles, subscriptions, or live streams.
+  const _ttzPrimeRe = /prime\s*time\s*channels/i;
+  function ttzExtractText(v) {
+    if (!v) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v !== 'object') return '';
+    if (typeof v.simpleText === 'string') return v.simpleText;
+    if (typeof v.content === 'string') return v.content;
+    if (Array.isArray(v.runs)) return v.runs.map(function(r) { return (r && r.text) || ''; }).join('');
+    if (v.accessibilityData && v.accessibilityData.label) return String(v.accessibilityData.label);
+    if (v.accessibility && v.accessibility.accessibilityData && v.accessibility.accessibilityData.label) {
+      return String(v.accessibility.accessibilityData.label);
+    }
+    return '';
+  }
+  function ttzHeaderText(node) {
+    if (!node || typeof node !== 'object') return '';
+    const parts = [];
+    function collect(o, d) {
+      if (!o || typeof o !== 'object' || d > 6) return;
+      if (Array.isArray(o)) {
+        for (let i = 0; i < o.length && i < 12; i++) collect(o[i], d + 1);
+        return;
+      }
+      for (const k of Object.keys(o)) {
+        if (k === 'content' || k === 'items' || k === 'contents' || k === 'horizontalListRenderer' || k === 'gridRenderer' || k === 'continuationItemRenderer') continue;
+        const v = o[k];
+        if (/title|header|label|accessibility|formattedTitle/i.test(k)) {
+          const tx = ttzExtractText(v);
+          if (tx) parts.push(tx);
+          if (v && typeof v === 'object') collect(v, d + 1);
+        } else if (v && typeof v === 'object' && /header|lockup|avatar|title/i.test(k)) {
+          collect(v, d + 1);
+        }
+      }
+    }
+    collect(node, 0);
+    return parts.join(' ');
+  }
+  function ttzIsPrimetimeItem(sec) {
+    if (!sec || typeof sec !== 'object') return false;
+    if (sec.tileRenderer || sec.lockupViewModel || sec.gridVideoRenderer || sec.compactVideoRenderer || sec.videoRenderer) return false;
+    const shelf = sec.shelfRenderer || sec.richShelfRenderer || sec.reelShelfRenderer || sec.gridShelfViewModel || null;
+    if (shelf && _ttzPrimeRe.test(ttzHeaderText(shelf))) return true;
+    if (sec.guideEntryRenderer || sec.guideCollapsibleEntryRenderer) {
+      const g = sec.guideEntryRenderer || sec.guideCollapsibleEntryRenderer;
+      const tx = ttzHeaderText(g) + ' ' + ttzExtractText(g.formattedTitle || g.title);
+      return _ttzPrimeRe.test(tx);
+    }
+    if (sec.headerRenderer && (sec.content || sec.items) && _ttzPrimeRe.test(ttzHeaderText(sec))) return true;
+    const promo = sec.promoRenderer || sec.statementBannerRenderer || sec.primetimePromoRenderer || sec.premiumShowcaseRenderer || null;
+    if (promo && _ttzPrimeRe.test(ttzHeaderText(promo) + ' ' + ttzExtractText(promo.title))) return true;
+    return false;
+  }
+  function ttzFilterPrimetime(res) {
+    if (!res || typeof res !== 'object') return 0;
+    let removed = 0;
+    function walk(o, depth) {
+      if (!o || typeof o !== 'object' || depth > 14) return;
+      if (Array.isArray(o)) {
+        let looks = false;
+        for (let i = 0; i < o.length && i < 10; i++) {
+          const it = o[i];
+          if (it && typeof it === 'object' && (it.shelfRenderer || it.richShelfRenderer || it.guideEntryRenderer || it.guideCollapsibleEntryRenderer || it.guideSectionRenderer || it.itemSectionRenderer || it.promoRenderer || it.statementBannerRenderer)) {
+            looks = true;
+            break;
+          }
+        }
+        if (looks) {
+          for (let i = 0; i < o.length; ) {
+            if (ttzIsPrimetimeItem(o[i])) {
+              o.splice(i, 1);
+              removed++;
+            } else i++;
+          }
+        }
+        for (let i = 0; i < o.length; i++) walk(o[i], depth + 1);
+        return;
+      }
+      for (const k of Object.keys(o)) {
+        if (k === 'streamingData' || k === 'playbackTracking' || k === 'playerConfig' || k === 'videoDetails' || k === 'adPlacements' || k === 'frameworkUpdates') continue;
+        walk(o[k], depth + 1);
+      }
+    }
+    walk(res, 0);
+    return removed;
+  }
+  window.__ttzFilterPrimetime = ttzFilterPrimetime;
+
   // Capture YouTube Video Chapters + Background Caption Track URL from JSON.parse
   const _origParseTTZ = JSON.parse;
   const _sponsorChRe = /\b(sponsor|sponsored|ad\s*read|paid\s*promo|promotion|nordvpn|surfshark|expressvpn|incogni|aura|ground\s*news|betterhelp|factor|squarespace|audible|brilliant|manscaped|raycon|ridge|raid\s*shadow|shopify|skillshare|hellofresh|athletic\s*greens|ag1)\b/i;
+  let _ttzParseBusy = false;
   JSON.parse = function() {
     const res = _origParseTTZ.apply(this, arguments);
+    if (_ttzParseBusy) return res;
+    _ttzParseBusy = true;
     try {
       ttzFilterStreamingData(res);
+      const primeN = ttzFilterPrimetime(res);
+      if (primeN) ttzLog('primetime_filtered', primeN + ' Primetime Channels shelf/guide item(s) removed');
       // 1. Background English caption track for automatic sponsor detection (CC stays OFF!)
       const capTracks = res && res.captions && res.captions.playerCaptionsTracklistRenderer && res.captions.playerCaptionsTracklistRenderer.captionTracks;
       if (Array.isArray(capTracks) && capTracks.length) {
@@ -526,6 +628,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         if (chList.length) window.__ttzChapters = chList;
       }
     } catch (e) {}
+    _ttzParseBusy = false;
     return res;
   };
 })();
