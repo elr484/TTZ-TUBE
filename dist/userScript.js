@@ -24,11 +24,30 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz23';
+  const VER = '1.15.2-ttz24';
+  // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
+  // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
+  // the resolution menu. Never strip formats by codec; keep every quality option.
+  if (!window.__ttz24NoStrip) {
+    window.__ttz24NoStrip = true;
+    const _origFilter = Array.prototype.filter;
+    Array.prototype.filter = function(fn) {
+      try {
+        if (this && this.length && this[0] && this[0].mimeType && this[0].itag && typeof fn === 'function') {
+          const src = Function.prototype.toString.call(fn);
+          if (src.indexOf('startsWith("audio/') !== -1 && src.indexOf('mimeType.includes') !== -1) {
+            return _origFilter.call(this, function(){ return true; });
+          }
+        }
+      } catch (e) {}
+      return _origFilter.apply(this, arguments);
+    };
+  }
   function ttzLog(event, detail) {
     try {
       const m = (location.hash || location.search || '').match(/[?&]v=([^&]+)/);
@@ -204,14 +223,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     return (hadVideo && !hasVideo) ? arr : out;
   }
   function ttzFilterStreamingData(res) {
-    try {
-      const sd = res && res.streamingData;
-      if (!sd) return res;
-      const codec = ttzCodecPref();
-      const maxH = ttzMaxHeight();
-      if (sd.adaptiveFormats) sd.adaptiveFormats = ttzFilterFormatList(sd.adaptiveFormats, codec, maxH);
-      if (sd.formats) sd.formats = ttzFilterFormatList(sd.formats, codec, maxH);
-    } catch (e) {}
+    // Do not mutate streamingData. Filtering or setPlaybackQualityRange hides
+    // resolutions from the quality menu and can break SABR into 360p-only.
     return res;
   }
   let _lastCapSig = '';
@@ -298,11 +311,16 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
       // One-time ttz22 defaults: cap at 1440p + VP9. Later Settings changes are honored.
       if (!cfg.ttz22DefaultsApplied) {
-        cfg.preferredVideoQuality = '1440p';
-        cfg.preferredVideoCodec = 'vp9';
-        cfg.videoPreferredCodec = 'vp9';
         cfg.ttz22DefaultsApplied = true;
-        healed.push('ttz22_1440p_vp9_defaults');
+      }
+      // Keep every resolution in the YouTube quality menu. "vp9" + a quality
+      // range cap hid HD on videos that only have AV1/AVC above 360p.
+      if (!cfg.ttz24FullMenuDefaults) {
+        cfg.preferredVideoQuality = 'auto';
+        cfg.preferredVideoCodec = 'any';
+        cfg.videoPreferredCodec = 'any';
+        cfg.ttz24FullMenuDefaults = true;
+        healed.push('ttz24_full_quality_menu_defaults');
       }
       localStorage.setItem('ytaf-configuration', JSON.stringify(cfg));
       if (healed.length > 0) {
@@ -310,7 +328,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + 1440p cap via quality range (no MSE 4K lie) + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + full quality menu (no codec/range strip) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
@@ -324,7 +342,6 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
       bindWatchVideo(_cachedVid);
       syncWatchMode();
-      if (_tickCount % 2 === 0) applyQualityCap();
       const vid2 = _cachedVid;
       if (!vid2 || vid2.readyState === 0) return;
       if (_tickCount % 2 === 0) {
