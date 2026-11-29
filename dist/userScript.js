@@ -19,11 +19,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz19';
+  const VER = '1.15.2-ttz20';
   function ttzLog(event, detail) {
     try {
       const m = (location.hash || location.search || '').match(/[?&]v=([^&]+)/);
@@ -53,6 +54,17 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       html.ttz-watching ytlr-app {
         background: #000000 !important;
         background-image: none !important;
+      }
+      /* Hide the TizenTube clock wrapper during /watch so its fullscreen
+         transparent layer cannot cover the 4K video plane / hardware overlay.
+         Clock remains visible on Home/browse (no ttz-watching class). */
+      html.ttz-watching #tizentube-clock {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
       }
       #container,
       ytlr-browse-response,
@@ -159,7 +171,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + Obsidian Theme + 4K Watch-Mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + Obsidian Theme + 4K Watch-Mode + clock-off-on-watch active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
