@@ -30,11 +30,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz27';
+  const VER = '1.15.2-ttz28';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -174,9 +175,10 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-player-actions-container[idomkey="transport-controls"] yt-button-container,
       ytlr-watch-metadata yt-button-container,
       ytlr-watch-default yt-button-container {
-        background-color: rgba(8, 16, 36, 0.84) !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, rgba(21, 8, 46, 0.94) 0%, rgba(6, 40, 61, 0.92) 100%) !important;
         color: #ffffff !important;
-        box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.35) !important;
+        box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.35), 0 0 0 2px rgba(0, 240, 255, 0.22) !important;
       }
       ytlr-player-actions-container[idomkey="transport-controls"] yt-icon,
       ytlr-player-actions-container[idomkey="transport-controls"] yt-button-graphic,
@@ -207,8 +209,9 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-pivot.zylon-focus {
         outline: 3px solid #00f0ff !important;
         outline-offset: 3px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
-        background-color: rgba(0, 42, 58, 0.9) !important;
+        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #00f0ff !important;
       }
       ytlr-player-actions-container .zylon-focus yt-icon,
@@ -259,6 +262,9 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important;
       }
 
+      /* ---- ttz28: mix obsidian purple (#15082e / #1d0a3d / #a855f7) with
+         the ttz27 cyan/blue play-menu accents. Keep high-contrast white text
+         and never let YouTube's white focused fill return. */
       /* ---- ttz27: readable Playback Speed / Quality / Settings overlays ---- */
       /* Native focused row: .UMztjd.lu66D { background: #f1f1f1; color: #0f0f0f }
          (same for .gQMnc/.MIiKQd/.hpbH0e/.ptYQ6c .KEzHR). ttz26 forced white
@@ -268,12 +274,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       /* Unfocused rows and panel first (lower specificity), then focused. */
       .app-quality-root .TskSrf .wIU0Sb,
       .TskSrf .wIU0Sb {
-        background-color: rgba(8, 14, 28, 0.95) !important;
-        background: rgba(8, 14, 28, 0.95) !important;
-        border: 2px solid rgba(0, 240, 255, 0.35) !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(155deg, #070412 0%, #15082e 42%, #1d0a3d 70%, #06283d 100%) !important;
+        border: 2px solid rgba(168, 85, 247, 0.4) !important;
         border-radius: 16px !important;
         color: #ffffff !important;
-        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55) !important;
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 240, 255, 0.18) !important;
       }
       .TskSrf .wIU0Sb > :first-child,
       .TskSrf .wIU0Sb > :first-child yt-formatted-string {
@@ -284,9 +290,10 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       .app-quality-root .TskSrf .UMztjd.CgA6bd,
       yt-unified-overlay-stage yt-button-container,
       .LvPGrd {
-        background-color: rgba(16, 28, 52, 0.85) !important;
-        background: rgba(16, 28, 52, 0.85) !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, rgba(21, 8, 46, 0.94) 0%, rgba(16, 28, 52, 0.9) 100%) !important;
         color: #ffffff !important;
+        box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.3), 0 0 0 2px rgba(0, 240, 255, 0.14) !important;
       }
       .TskSrf .wIU0Sb yt-button-container yt-formatted-string,
       .TskSrf .wIU0Sb yt-icon,
@@ -324,12 +331,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       yt-unified-overlay-stage yt-icon-button.zylon-focus,
       yt-unified-overlay-stage [role="menuitem"].zylon-focus,
       yt-unified-overlay-stage [role="option"].zylon-focus {
-        background-color: #06283d !important;
-        background: #06283d !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #ffffff !important;
         outline: 3px solid #00f0ff !important;
         outline-offset: 2px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
+        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
       }
       html body.app-quality-root yt-button-container.lu66D yt-formatted-string,
       html body.app-quality-root yt-button-container.lu66D yt-icon,
@@ -520,7 +527,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + readable overlay menus + cyan player HUD + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + obsidian-purple/cyan play menu + readable overlays + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
