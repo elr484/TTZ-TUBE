@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz37';
+  const VER = '1.15.2-ttz38';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1104,11 +1104,25 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     if (now - _lastSeamlessJumpTs < 1200) return;
     _lastSeamlessJumpTs = now;
     const wasMuted = vid.muted;
+    let restored = false;
+    const restoreAudio = () => {
+      if (restored) return;
+      restored = true;
+      try { if (!wasMuted) vid.muted = false; } catch (e) {}
+    };
     try {
       vid.muted = true;
-      vid.currentTime = targetEnd;
-    } catch (e) {}
-    setTimeout(() => { try { if (!wasMuted) vid.muted = false; } catch (e) {} }, 120);
+      vid.addEventListener('seeked', restoreAudio, { once: true });
+      const mp = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+      if (mp && typeof mp.seekTo === 'function') {
+        mp.seekTo(targetEnd, true);
+      } else {
+        vid.currentTime = targetEnd;
+      }
+    } catch (e) {
+      try { vid.currentTime = targetEnd; } catch (e2) {}
+    }
+    setTimeout(restoreAudio, 550);
     ttzLog(kind, detail);
   }
   function bindSeamlessSkipper() {
