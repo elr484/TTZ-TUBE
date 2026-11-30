@@ -33,11 +33,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz30';
+  const VER = '1.15.2-ttz31';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -542,6 +543,146 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       .ytaf-ui-container label:focus {
         outline: 3px solid #00f0ff !important;
         outline-offset: 2px !important;
+      }
+
+      /* ---- ttz31: once-and-for-all white text/icons on EVERY dark focused pill.
+         YouTube TV assumes focused pills are light (#f1f1f1) and paints the
+         label/icon #0f0f0f, e.g. .dalgG .j5U2Ge / .dalgG .wFZPnb and
+         .iM3bAd.BZ345e { color:#0f0f0f }. Our theme overrides the pill
+         background (ttz26–ttz30) but a child color does not inherit once
+         that #0f0f0f rule hits yt-formatted-string. Force color / fill /
+         -webkit-text-fill-color on the pill AND its descendants.
+         Hosts only — never ytlr-app / ytlr-surface-page / ytlr-player /
+         ytlr-watch-page / ytlr-squeezeback / ytlr-tv-browse-renderer
+         (those also have .zylon-focus). No backdrop-filter, no wrapper outlines. */
+      html body.app-quality-root ytlr-button.zylon-focus,
+      html body.app-quality-root ytlr-button.zylon-focus *,
+      html body.app-quality-root ytlr-button.BZ345e,
+      html body.app-quality-root ytlr-button.BZ345e *,
+      html body.app-quality-root yt-button-container.zylon-focus,
+      html body.app-quality-root yt-button-container.zylon-focus *,
+      html body.app-quality-root yt-button-container.lu66D,
+      html body.app-quality-root yt-button-container.lu66D *,
+      html body.app-quality-root yt-button-container.A3hNWd,
+      html body.app-quality-root yt-button-container.A3hNWd *,
+      html body.app-quality-root yt-icon-button.zylon-focus,
+      html body.app-quality-root yt-icon-button.zylon-focus *,
+      html body.app-quality-root ytlr-tab-renderer.zylon-focus ytlr-button,
+      html body.app-quality-root ytlr-tab-renderer.zylon-focus ytlr-button *,
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus,
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus *,
+      html body.app-quality-root ytlr-chip-cloud-chip-renderer.zylon-focus,
+      html body.app-quality-root ytlr-chip-cloud-chip-renderer.zylon-focus *,
+      html body.app-quality-root ytlr-tv-secondary-nav-item-renderer.zylon-focus,
+      html body.app-quality-root ytlr-tv-secondary-nav-item-renderer.zylon-focus *,
+      html body.app-quality-root ytlr-button-renderer.zylon-focus ytlr-button,
+      html body.app-quality-root ytlr-button-renderer.zylon-focus ytlr-button *,
+      html body.app-quality-root ytlr-toggle-button-renderer.zylon-focus ytlr-button,
+      html body.app-quality-root ytlr-toggle-button-renderer.zylon-focus ytlr-button *,
+      html body.app-quality-root ytlr-like-button-renderer.zylon-focus,
+      html body.app-quality-root ytlr-like-button-renderer.zylon-focus *,
+      html body.app-quality-root ytlr-subscribe-button-renderer.zylon-focus,
+      html body.app-quality-root ytlr-subscribe-button-renderer.zylon-focus *,
+      html body.app-quality-root ytlr-captions-button.zylon-focus,
+      html body.app-quality-root ytlr-captions-button.zylon-focus *,
+      html body.app-quality-root ytlr-pivot.zylon-focus,
+      html body.app-quality-root ytlr-pivot.zylon-focus *,
+      html body.app-quality-root ytlr-player-actions-container .zylon-focus yt-button-container,
+      html body.app-quality-root ytlr-player-actions-container .zylon-focus yt-button-container *,
+      html body.app-quality-root ytlr-player-actions-container yt-button-container.zylon-focus,
+      html body.app-quality-root ytlr-player-actions-container yt-button-container.zylon-focus *,
+      html body.app-quality-root .BZ345e,
+      html body.app-quality-root .BZ345e *,
+      html body.app-quality-root .Vil2sd,
+      html body.app-quality-root .Vil2sd *,
+      html body.app-quality-root .lu66D,
+      html body.app-quality-root .lu66D *,
+      html body.app-quality-root .A3hNWd,
+      html body.app-quality-root .A3hNWd *,
+      html body.app-quality-root .pfTtpe.RXNFjd,
+      html body.app-quality-root .pfTtpe.RXNFjd *,
+      html body.app-quality-root .uekFVb.oNUMic,
+      html body.app-quality-root .uekFVb.oNUMic *,
+      html body.app-quality-root .hpbH0e,
+      html body.app-quality-root .hpbH0e *,
+      html body.app-quality-root .tr4SFe,
+      html body.app-quality-root .tr4SFe *,
+      html body.app-quality-root .nMkNFe,
+      html body.app-quality-root .nMkNFe *,
+      yt-unified-overlay-stage yt-button-container.zylon-focus,
+      yt-unified-overlay-stage yt-button-container.zylon-focus *,
+      yt-unified-overlay-stage yt-button-container.lu66D,
+      yt-unified-overlay-stage yt-button-container.lu66D *,
+      yt-unified-overlay-stage yt-icon-button.zylon-focus,
+      yt-unified-overlay-stage yt-icon-button.zylon-focus *,
+      yt-unified-overlay-stage [role="menuitem"].zylon-focus,
+      yt-unified-overlay-stage [role="menuitem"].zylon-focus *,
+      yt-unified-overlay-stage [role="option"].zylon-focus,
+      yt-unified-overlay-stage [role="option"].zylon-focus *,
+      .ytaf-ui-container :focus,
+      .ytaf-ui-container :focus * {
+        color: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
+      }
+      html body.app-quality-root ytlr-button.zylon-focus yt-icon,
+      html body.app-quality-root ytlr-button.zylon-focus yt-icon *,
+      html body.app-quality-root ytlr-button.zylon-focus svg,
+      html body.app-quality-root ytlr-button.zylon-focus path,
+      html body.app-quality-root ytlr-button.zylon-focus yt-button-graphic,
+      html body.app-quality-root ytlr-button.BZ345e yt-icon,
+      html body.app-quality-root ytlr-button.BZ345e yt-icon *,
+      html body.app-quality-root ytlr-button.BZ345e svg,
+      html body.app-quality-root ytlr-button.BZ345e path,
+      html body.app-quality-root ytlr-button.BZ345e yt-button-graphic,
+      html body.app-quality-root yt-button-container.zylon-focus yt-icon,
+      html body.app-quality-root yt-button-container.zylon-focus yt-icon *,
+      html body.app-quality-root yt-button-container.zylon-focus svg,
+      html body.app-quality-root yt-button-container.zylon-focus path,
+      html body.app-quality-root yt-button-container.lu66D yt-icon,
+      html body.app-quality-root yt-button-container.lu66D svg,
+      html body.app-quality-root yt-button-container.lu66D path,
+      html body.app-quality-root yt-button-container.A3hNWd yt-icon,
+      html body.app-quality-root yt-button-container.A3hNWd svg,
+      html body.app-quality-root yt-button-container.A3hNWd path,
+      html body.app-quality-root ytlr-tab-renderer.zylon-focus yt-icon,
+      html body.app-quality-root ytlr-tab-renderer.zylon-focus yt-icon *,
+      html body.app-quality-root ytlr-tab-renderer.zylon-focus svg,
+      html body.app-quality-root ytlr-tab-renderer.zylon-focus path,
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus yt-icon,
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus yt-icon *,
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus svg,
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus path,
+      html body.app-quality-root ytlr-chip-cloud-chip-renderer.zylon-focus yt-icon,
+      html body.app-quality-root ytlr-chip-cloud-chip-renderer.zylon-focus svg,
+      html body.app-quality-root ytlr-chip-cloud-chip-renderer.zylon-focus path,
+      html body.app-quality-root .BZ345e yt-icon,
+      html body.app-quality-root .BZ345e yt-icon *,
+      html body.app-quality-root .BZ345e svg,
+      html body.app-quality-root .BZ345e path,
+      html body.app-quality-root .BZ345e .wFZPnb,
+      html body.app-quality-root .lu66D yt-icon,
+      html body.app-quality-root .lu66D svg,
+      html body.app-quality-root .lu66D path,
+      html body.app-quality-root .A3hNWd yt-icon,
+      html body.app-quality-root .A3hNWd svg,
+      html body.app-quality-root .A3hNWd path,
+      html body.app-quality-root .Vil2sd yt-icon,
+      html body.app-quality-root .Vil2sd svg,
+      html body.app-quality-root .Vil2sd path,
+      html body.app-quality-root .pfTtpe.RXNFjd yt-icon,
+      html body.app-quality-root .uekFVb.oNUMic yt-icon,
+      yt-unified-overlay-stage .zylon-focus yt-icon,
+      yt-unified-overlay-stage .zylon-focus svg,
+      yt-unified-overlay-stage .zylon-focus path,
+      yt-unified-overlay-stage .lu66D yt-icon,
+      yt-unified-overlay-stage .lu66D svg,
+      yt-unified-overlay-stage .lu66D path,
+      html body.app-quality-root ytlr-player-actions-container .zylon-focus yt-icon,
+      html body.app-quality-root ytlr-player-actions-container .zylon-focus svg,
+      html body.app-quality-root ytlr-player-actions-container .zylon-focus path {
+        color: #ffffff !important;
+        fill: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
       }
     `;
     (document.head || document.documentElement).appendChild(st);
