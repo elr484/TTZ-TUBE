@@ -32,11 +32,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz29';
+  const VER = '1.15.2-ttz30';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -152,6 +153,20 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         outline-offset: 1px !important;
         box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.72) !important;
         border-radius: 14px !important;
+      }
+      /* ---- ttz30: focused sidebar guide entries keep crisp white text/icons
+         on the obsidian-purple/blue pill. YouTube TV paints focused labels
+         and icons as #0f0f0f for its native light pill; that is unreadable
+         on our dark gradient. */
+      ytlr-guide-entry-renderer.zylon-focus,
+      ytlr-guide-entry-renderer.zylon-focus ytlr-button,
+      ytlr-guide-entry-renderer.zylon-focus yt-formatted-string,
+      ytlr-guide-entry-renderer.zylon-focus yt-icon,
+      ytlr-guide-entry-renderer.zylon-focus yt-icon svg,
+      ytlr-guide-entry-renderer.zylon-focus svg,
+      ytlr-guide-entry-renderer.zylon-focus path {
+        color: #ffffff !important;
+        fill: #ffffff !important;
       }
       /* ---- ttz26: high-contrast cyan player transport / HUD ---- */
       /* YouTube TV hashes class names, so target stable tags + idomkeys.
