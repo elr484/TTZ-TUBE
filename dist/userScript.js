@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz32';
+  const VER = '1.15.2-ttz33';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1007,6 +1007,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
             }
           }
           window.__ttzTranscriptSegs = synthetic;
+          renderTtzPlaybarMarkers();
           if (synthetic.length) {
             ttzLog('transcript_sponsors_armed', synthetic.length + ' untagged sponsor/merch window(s) armed for ' + (activeVid || 'video'));
           }
@@ -1014,6 +1015,64 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }, 2200);
     } catch (e) {}
   }
+  let _lastMarkerSig = '';
+  function renderTtzPlaybarMarkers() {
+    try {
+      const pb = document.querySelector('ytlr-progress-bar');
+      const sl = pb && pb.querySelector('[idomkey="slider"]');
+      const vid = document.querySelector('video');
+      if (!pb || !sl || !vid || !isFinite(vid.duration) || vid.duration <= 0) return;
+      const dur = vid.duration;
+      const all = [];
+      const sbSegs = (window.sponsorblock && Array.isArray(window.sponsorblock.segments)) ? window.sponsorblock.segments : [];
+      const catColor = {
+        sponsor: '#00e639',
+        selfpromo: '#ffe600',
+        intro: '#00f0ff',
+        outro: '#3b82f6',
+        interaction: '#d946ef',
+        filler: '#8b5cf6',
+        preview: '#0ea5e9',
+        music_offtopic: '#ff9900'
+      };
+      for (const seg of sbSegs) {
+        if (seg && Array.isArray(seg.segment)) {
+          all.push({ s: seg.segment[0], e: seg.segment[1], c: catColor[seg.category] || '#00e639' });
+        }
+      }
+      for (const ts of (window.__ttzTranscriptSegs || [])) {
+        if (ts && typeof ts.start === 'number' && typeof ts.end === 'number') {
+          all.push({ s: ts.start, e: ts.end, c: '#ffe600' });
+        }
+      }
+      for (const ch of (window.__ttzChapters || [])) {
+        if (ch && ch.isSponsor && typeof ch.start === 'number' && typeof ch.end === 'number') {
+          all.push({ s: ch.start, e: ch.end, c: '#00e639' });
+        }
+      }
+      let box = pb.querySelector('#ttz-playbar-markers');
+      const sig = Math.round(dur) + '|' + all.map(x => Math.round(x.s) + '-' + Math.round(x.e) + ':' + x.c).join(',');
+      if (box && sig === _lastMarkerSig) return;
+      _lastMarkerSig = sig;
+      if (!all.length) {
+        if (box) box.innerHTML = '';
+        return;
+      }
+      const slCss = getComputedStyle(sl);
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'ttz-playbar-markers';
+        pb.appendChild(box);
+      }
+      box.style.cssText = 'position:absolute;left:0;width:100%;pointer-events:none;z-index:16;top:' + (slCss.top || '70.5px') + ';height:' + (slCss.height || '9px') + ';';
+      box.innerHTML = all.map(x => {
+        const left = Math.max(0, Math.min(99.6, (x.s / dur) * 100)).toFixed(3);
+        const width = Math.max(0.45, Math.min(100 - Number(left), ((x.e - x.s) / dur) * 100)).toFixed(3);
+        return '<div style="position:absolute;top:0;height:100%;left:' + left + '%;width:' + width + '%;background:' + x.c + ';opacity:0.94;border-radius:2px;box-shadow:0 0 6px ' + x.c + ';"></div>';
+      }).join('');
+    } catch (e) {}
+  }
+  setInterval(renderTtzPlaybarMarkers, 1000);
   function triggerPendingTranscript() {
     try {
       const m = (location.hash || '').match(/[?&]v=([^&]+)/);
