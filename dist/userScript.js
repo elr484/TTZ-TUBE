@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz34';
+  const VER = '1.15.2-ttz35';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1016,12 +1016,20 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
   }
   let _lastMarkerSig = '';
+  let _pbObs = null;
+  let _pbObsTarget = null;
+  function syncMarkerVis(pb, box) {
+    if (!pb || !box) return;
+    const hid = pb.classList.contains('zylon-hidden') || pb.getAttribute('hybridnavfocusable') === 'false';
+    box.style.display = hid ? 'none' : 'block';
+  }
   function renderTtzPlaybarMarkers() {
     try {
       const pb = document.querySelector('ytlr-progress-bar');
       const sl = pb && pb.querySelector('[idomkey="slider"]');
+      const host = pb && pb.parentElement;
       const vid = document.querySelector('video');
-      if (!pb || !sl || !vid || !isFinite(vid.duration) || vid.duration <= 0) return;
+      if (!pb || !sl || !host || !vid || !isFinite(vid.duration) || vid.duration <= 0) return;
       const dur = vid.duration;
       const all = [];
       const sbSegs = (window.sponsorblock && Array.isArray(window.sponsorblock.segments)) ? window.sponsorblock.segments : [];
@@ -1050,21 +1058,33 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
           all.push({ s: ch.start, e: ch.end, c: '#00e639' });
         }
       }
-      let box = pb.querySelector('#ttz-playbar-markers');
+      let box = host.querySelector('#ttz-playbar-markers');
       const sig = Math.round(dur) + '|' + all.map(x => Math.round(x.s) + '-' + Math.round(x.e) + ':' + x.c).join(',');
-      if (box && sig === _lastMarkerSig) return;
+      if (box && sig === _lastMarkerSig) {
+        syncMarkerVis(pb, box);
+        return;
+      }
       _lastMarkerSig = sig;
       if (!all.length) {
         if (box) { while (box.firstChild) box.removeChild(box.firstChild); }
         return;
       }
-      const slCss = getComputedStyle(sl);
       if (!box) {
         box = document.createElement('div');
         box.id = 'ttz-playbar-markers';
-        pb.appendChild(box);
+        host.appendChild(box);
       }
-      box.style.cssText = 'position:absolute;left:0;width:100%;pointer-events:none;z-index:16;top:' + (slCss.top || '70.5px') + ';height:' + (slCss.height || '9px') + ';';
+      const pbCss = getComputedStyle(pb);
+      const slCss = getComputedStyle(sl);
+      const topPx = (parseFloat(pbCss.top) || 0) + (parseFloat(slCss.top) || 70.5);
+      box.style.cssText = 'position:absolute;pointer-events:none;z-index:16;left:' + (pbCss.left || '96px') + ';width:' + (pbCss.width || '1728px') + ';top:' + topPx + 'px;height:' + (slCss.height || '9px') + ';';
+      syncMarkerVis(pb, box);
+      if (_pbObsTarget !== pb) {
+        if (_pbObs) _pbObs.disconnect();
+        _pbObsTarget = pb;
+        _pbObs = new MutationObserver(() => syncMarkerVis(pb, box));
+        _pbObs.observe(pb, { attributes: true, attributeFilter: ['class', 'hybridnavfocusable'] });
+      }
       while (box.firstChild) box.removeChild(box.firstChild);
       for (const x of all) {
         const left = Math.max(0, Math.min(99.6, (x.s / dur) * 100)).toFixed(3);
@@ -1075,7 +1095,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     } catch (e) {}
   }
-  setInterval(renderTtzPlaybarMarkers, 1000);
+  setInterval(renderTtzPlaybarMarkers, 1200);
   function triggerPendingTranscript() {
     try {
       const m = (location.hash || '').match(/[?&]v=([^&]+)/);
