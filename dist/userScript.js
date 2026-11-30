@@ -29,11 +29,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz26';
+  const VER = '1.15.2-ttz27';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -258,24 +259,94 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important;
       }
 
-      /* Settings / speed / quality drawers, when opened - leaf items only */
-      yt-unified-overlay-stage yt-button-container {
-        background-color: rgba(8, 16, 36, 0.9) !important;
+      /* ---- ttz27: readable Playback Speed / Quality / Settings overlays ---- */
+      /* Native focused row: .UMztjd.lu66D { background: #f1f1f1; color: #0f0f0f }
+         (same for .gQMnc/.MIiKQd/.hpbH0e/.ptYQ6c .KEzHR). ttz26 forced white
+         text on yt-formatted-string without replacing that white fill, so the
+         focused "1x" row was invisible inside the cyan border. */
+
+      /* Unfocused rows and panel first (lower specificity), then focused. */
+      .app-quality-root .TskSrf .wIU0Sb,
+      .TskSrf .wIU0Sb {
+        background-color: rgba(8, 14, 28, 0.95) !important;
+        background: rgba(8, 14, 28, 0.95) !important;
+        border: 2px solid rgba(0, 240, 255, 0.35) !important;
+        border-radius: 16px !important;
+        color: #ffffff !important;
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55) !important;
+      }
+      .TskSrf .wIU0Sb > :first-child,
+      .TskSrf .wIU0Sb > :first-child yt-formatted-string {
+        color: #00f0ff !important;
+      }
+      .app-quality-root .TskSrf .wIU0Sb yt-button-container,
+      .TskSrf .wIU0Sb yt-button-container,
+      .app-quality-root .TskSrf .UMztjd.CgA6bd,
+      yt-unified-overlay-stage yt-button-container,
+      .LvPGrd {
+        background-color: rgba(16, 28, 52, 0.85) !important;
+        background: rgba(16, 28, 52, 0.85) !important;
         color: #ffffff !important;
       }
+      .TskSrf .wIU0Sb yt-button-container yt-formatted-string,
+      .TskSrf .wIU0Sb yt-icon,
       yt-unified-overlay-stage yt-formatted-string,
-      yt-unified-overlay-stage yt-icon {
+      yt-unified-overlay-stage yt-icon,
+      .LvPGrd .hjUkVd,
+      .LvPGrd .ogPp5e {
         color: #ffffff !important;
+        fill: #ffffff !important;
       }
+
+      /* Focused row: beat .app-quality-root .UMztjd.lu66D (0,3,0) and paint
+         a dark cyan-obsidian fill + crisp white text, never white-on-white. */
+      html body.app-quality-root yt-button-container.UMztjd.lu66D,
+      html body.app-quality-root yt-button-container.lu66D,
+      html body.app-quality-root yt-button-container.zylon-focus,
+      html body.app-quality-root .UMztjd.lu66D,
+      html body.app-quality-root .MIiKQd.lu66D,
+      html body.app-quality-root .XqDMCd.lu66D,
+      html body.app-quality-root .gQMnc.lu66D,
+      html body.app-quality-root .zAg6nf.lu66D,
+      html body.app-quality-root .ADqMNb.lu66D,
+      html body.app-quality-root .vqXonb.lu66D,
+      html body.app-quality-root .nfSScb.lu66D,
+      html body.app-quality-root .hpbH0e,
+      html body.app-quality-root .LvPGrd.hpbH0e,
+      html body.app-quality-root .NjeSEe.hpbH0e,
+      html body.app-quality-root .ptYQ6c .KEzHR,
+      html body.app-quality-root .Eaookd.ptYQ6c .KEzHR,
+      html body.app-quality-root .n8TrWc.F5qief .j1hAdd,
+      html body.app-quality-root .tr4SFe,
+      yt-unified-overlay-stage yt-button-container.lu66D,
       yt-unified-overlay-stage yt-button-container.zylon-focus,
       yt-unified-overlay-stage .zylon-focus yt-button-container,
       yt-unified-overlay-stage yt-icon-button.zylon-focus,
       yt-unified-overlay-stage [role="menuitem"].zylon-focus,
       yt-unified-overlay-stage [role="option"].zylon-focus {
+        background-color: #06283d !important;
+        background: #06283d !important;
+        color: #ffffff !important;
         outline: 3px solid #00f0ff !important;
         outline-offset: 2px !important;
         box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
-        color: #00f0ff !important;
+      }
+      html body.app-quality-root yt-button-container.lu66D yt-formatted-string,
+      html body.app-quality-root yt-button-container.lu66D yt-icon,
+      html body.app-quality-root yt-button-container.zylon-focus yt-formatted-string,
+      html body.app-quality-root yt-button-container.zylon-focus yt-icon,
+      html body.app-quality-root .lu66D yt-formatted-string,
+      html body.app-quality-root .lu66D yt-icon,
+      html body.app-quality-root .hpbH0e,
+      html body.app-quality-root .hpbH0e .hjUkVd,
+      html body.app-quality-root .hpbH0e .ogPp5e,
+      html body.app-quality-root .ptYQ6c .xXbHle,
+      html body.app-quality-root .n8TrWc.F5qief .j1hAdd,
+      yt-unified-overlay-stage .zylon-focus yt-formatted-string,
+      yt-unified-overlay-stage .zylon-focus yt-icon,
+      yt-unified-overlay-stage yt-button-container.lu66D yt-formatted-string {
+        color: #ffffff !important;
+        fill: #ffffff !important;
       }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -449,7 +520,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + cyan player HUD + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + readable overlay menus + cyan player HUD + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
