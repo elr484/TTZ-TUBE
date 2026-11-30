@@ -28,11 +28,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz25';
+  const VER = '1.15.2-ttz26';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -149,15 +150,132 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.72) !important;
         border-radius: 14px !important;
       }
-      /* Vivid Cyan Progress Bar & Scrubber Knob */
+      /* ---- ttz26: high-contrast cyan player transport / HUD ---- */
+      /* YouTube TV hashes class names, so target stable tags + idomkeys.
+         Never outline fullscreen wrappers (ytlr-app, ytlr-watch-page,
+         ytlr-player, ytlr-squeezeback) and never paint yt-unified-overlay-stage
+         while the HUD is hidden. Do not use backdrop filter. */
+
+      /* Watch metadata: crisp white titles and info (was #f1f1f1 gray-white) */
+      ytlr-watch-metadata,
+      ytlr-watch-metadata yt-formatted-string,
+      ytlr-video-title-tray,
+      ytlr-video-title-tray yt-formatted-string,
+      ytlr-video-metadata-line,
+      ytlr-video-metadata-line yt-formatted-string,
+      ytlr-video-owner-renderer,
+      ytlr-watch-metadata ytlr-avatar-lockup,
+      ytlr-legend {
+        color: #ffffff !important;
+      }
+
+      /* Transport / action / metadata buttons: dark obsidian pills, white labels */
+      ytlr-player-actions-container[idomkey="transport-controls"] yt-button-container,
+      ytlr-watch-metadata yt-button-container,
+      ytlr-watch-default yt-button-container {
+        background-color: rgba(8, 16, 36, 0.84) !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.35) !important;
+      }
+      ytlr-player-actions-container[idomkey="transport-controls"] yt-icon,
+      ytlr-player-actions-container[idomkey="transport-controls"] yt-button-graphic,
+      ytlr-player-actions-container[idomkey="transport-controls"] yt-icon-button,
+      ytlr-watch-metadata yt-icon,
+      ytlr-watch-default yt-icon,
+      ytlr-captions-button yt-icon,
+      ytlr-like-button-renderer yt-icon,
+      ytlr-subscribe-button-renderer yt-icon,
+      ytlr-toggle-button-renderer yt-icon,
+      ytlr-button-view-model yt-icon {
+        color: #ffffff !important;
+        fill: #ffffff !important;
+      }
+
+      /* Focused HUD controls only - never page/player wrappers */
+      ytlr-player-actions-container .zylon-focus yt-button-container,
+      ytlr-player-actions-container yt-button-container.zylon-focus,
+      ytlr-watch-metadata .zylon-focus yt-button-container,
+      ytlr-watch-metadata yt-button-container.zylon-focus,
+      ytlr-button-renderer.zylon-focus yt-button-container,
+      ytlr-button-view-model.zylon-focus yt-button-container,
+      ytlr-like-button-renderer.zylon-focus yt-button-container,
+      ytlr-subscribe-button-renderer.zylon-focus yt-button-container,
+      ytlr-captions-button.zylon-focus yt-button-container,
+      ytlr-toggle-button-renderer.zylon-focus yt-button-container,
+      ytlr-video-owner-renderer.zylon-focus yt-button-container,
+      ytlr-pivot.zylon-focus {
+        outline: 3px solid #00f0ff !important;
+        outline-offset: 3px !important;
+        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
+        background-color: rgba(0, 42, 58, 0.9) !important;
+        color: #00f0ff !important;
+      }
+      ytlr-player-actions-container .zylon-focus yt-icon,
+      ytlr-player-actions-container .zylon-focus yt-button-graphic,
+      ytlr-button-renderer.zylon-focus yt-icon,
+      ytlr-like-button-renderer.zylon-focus yt-icon,
+      ytlr-captions-button.zylon-focus yt-icon,
+      ytlr-toggle-button-renderer.zylon-focus yt-icon,
+      ytlr-subscribe-button-renderer.zylon-focus yt-icon,
+      ytlr-button-view-model.zylon-focus yt-icon {
+        color: #00f0ff !important;
+        fill: #00f0ff !important;
+      }
+
+      /* Progress bar: cyan played + playhead (native used almost-white on mid-gray) */
+      ytlr-progress-bar [idomkey="slider"] {
+        background-color: rgba(255, 255, 255, 0.32) !important;
+      }
+      ytlr-progress-bar [idomkey="slider"] > div:nth-child(1) {
+        background-color: rgba(0, 212, 255, 0.38) !important;
+      }
+      ytlr-progress-bar [idomkey="slider"] > div:nth-child(2),
       .ytlr-progress-bar__played,
       .ytp-play-progress {
         background-color: #00f0ff !important;
       }
+      ytlr-playhead [idomkey="playheadKnob"] > div,
       .ytlr-progress-bar__playhead,
       .ytp-scrubber-button {
-        background-color: #fde047 !important;
-        box-shadow: 0 0 12px #00f0ff !important;
+        background-color: #00f0ff !important;
+        box-shadow: 0 0 14px 3px rgba(0, 240, 255, 0.9) !important;
+        border: 2px solid #ffffff !important;
+      }
+      ytlr-progress-bar.zylon-focus [idomkey="slider"] {
+        box-shadow: 0 0 12px 2px rgba(0, 240, 255, 0.7) !important;
+      }
+      ytlr-progress-bar [idomkey="elapsedTime"] {
+        color: #00f0ff !important;
+        background-color: transparent !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important;
+        font-weight: 700 !important;
+      }
+      ytlr-progress-bar [idomkey="duration"],
+      ytlr-progress-bar > [idomkey="time-label"],
+      ytlr-storyboard [idomkey="time-label"] {
+        color: #ffffff !important;
+        background-color: transparent !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important;
+      }
+
+      /* Settings / speed / quality drawers, when opened - leaf items only */
+      yt-unified-overlay-stage yt-button-container {
+        background-color: rgba(8, 16, 36, 0.9) !important;
+        color: #ffffff !important;
+      }
+      yt-unified-overlay-stage yt-formatted-string,
+      yt-unified-overlay-stage yt-icon {
+        color: #ffffff !important;
+      }
+      yt-unified-overlay-stage yt-button-container.zylon-focus,
+      yt-unified-overlay-stage .zylon-focus yt-button-container,
+      yt-unified-overlay-stage yt-icon-button.zylon-focus,
+      yt-unified-overlay-stage [role="menuitem"].zylon-focus,
+      yt-unified-overlay-stage [role="option"].zylon-focus {
+        outline: 3px solid #00f0ff !important;
+        outline-offset: 2px !important;
+        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
+        color: #00f0ff !important;
       }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -331,7 +449,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + cyan player HUD + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
