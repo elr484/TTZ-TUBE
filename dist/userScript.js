@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz35';
+  const VER = '1.15.2-ttz36';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -949,7 +949,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }, 1000);
 
   // Background Transcript Sponsor Analyzer (fetches English auto-captions silently with CC OFF — 2-event sliding window!)
-  const _sponsorCueRe = /(this video is sponsored by|today'?s sponsor is|thanks to .{2,28} for sponsoring|brought to you by .{2,28}|sponsored by .{2,25}|use (my |our )?(promo )?code .{1,20} (for|to get)|check out .{2,25} using (my |the )?link|link in the description.{0,25}(discount|off|free trial)|go to (walmart|target|gamestop)(\.com)? and check out|available at (walmart|target|gamestop)|walmart\.com|(check out |grab |cop |get |buy |shop )?(my |our )?(new )?(merch|plush|plushie|plushies|mystery (surprise )?box|mini mystery figures)|merch (store|shop|drop|link|is live|out now|available)|done a little bit of plugging|join (my |our )?(patreon|channel member)|nordvpn|surfshark|expressvpn|incogni|ground news|betterhelp|factor meals|manscaped|raycon|ridge wallet|raid shadow legends|athletic greens|hellofresh|squarespace|skillshare|audible|brilliant\.org|delete\s*me|aura\s+protection)/i;
+  const _sponsorCueRe = /(this video is sponsored by|today'?s sponsor is|thanks to .{2,28} for sponsoring|brought to you by .{2,28}|sponsored by .{2,25}|use (my |our )?(promo )?code .{1,20} (for|to get)|check out .{2,25} using (my |the )?link|link in the description.{0,25}(discount|off|free trial)|go to (walmart|target|gamestop|amazon)(\.com)? and check out|available at (walmart|target|gamestop|amazon)|(we'?re|available|now|out) on (amazon|walmart|target|gamestop)(\.com)?|this is an (amazon |walmart |target )?exclusive|walmart\.com|amazon\.com exclusive|(check out |grab |cop |get |buy |shop )?(my |our )?(new )?(merch|plush|plushie|plushies|mystery (surprise )?box|mini mystery figures)|merch (store|shop|drop|link|is live|out now|available)|done a little bit of plugging|join (my |our )?(patreon|channel member)|nordvpn|surfshark|expressvpn|incogni|ground news|betterhelp|factor meals|manscaped|raycon|ridge wallet|raid shadow legends|athletic greens|hellofresh|squarespace|skillshare|audible|brilliant\.org|delete\s*me|aura\s+protection)/i;
   const _plugEndRe = /(done a little bit of plugging|back to the video|now back to|alright back to|anyway back to)/i;
   const _pendingCapByVid = {};
   let _lastAnalyzedCapUrl = '';
