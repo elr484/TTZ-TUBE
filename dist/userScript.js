@@ -31,11 +31,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
 
 
+
 /* TTZ_SHIELD_V1 */
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz28';
+  const VER = '1.15.2-ttz29';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -355,6 +356,178 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         color: #ffffff !important;
         fill: #ffffff !important;
       }
+
+      /* ---- ttz29: remaining Settings items that still used YouTube's white
+         selected/focus fills (A3hNWd, Vil2sd, BZ345e, RXNFjd, oNUMic, nMkNFe,
+         toggle-on tracks, TizenTube ytaf checkboxes). Same purple-blue mix
+         as ttz28, crisp white text, never white-on-white. */
+
+      html body.app-quality-root yt-button-container.A3hNWd,
+      html body.app-quality-root .UMztjd.A3hNWd,
+      html body.app-quality-root .MIiKQd.A3hNWd,
+      html body.app-quality-root .XqDMCd.A3hNWd,
+      html body.app-quality-root .gQMnc.A3hNWd,
+      html body.app-quality-root .zAg6nf.A3hNWd,
+      html body.app-quality-root .ADqMNb.A3hNWd,
+      html body.app-quality-root .vqXonb.A3hNWd,
+      html body.app-quality-root .Vil2sd,
+      html body.app-quality-root .BZ345e,
+      html body.app-quality-root .iM3bAd.BZ345e,
+      html body.app-quality-root .lUycA.BZ345e,
+      html body.app-quality-root .JNVg0c.BZ345e .bWcqr,
+      html body.app-quality-root .pfTtpe.RXNFjd,
+      html body.app-quality-root .uekFVb.oNUMic,
+      html body.app-quality-root .uekFVb.oNUMic .md0WFc,
+      html body.app-quality-root .TXCkAb.nMkNFe,
+      html body.app-quality-root .XESJZd.nMkNFe,
+      html body.app-quality-root .RHrpge.nMkNFe,
+      html body.app-quality-root .F567Cf.nMkNFe,
+      html body.app-quality-root .IbTpJf,
+      html body.app-quality-root .FczZjf,
+      html body.app-quality-root .bNqvrc,
+      html body.app-quality-root .tEZkz,
+      html body.app-quality-root .ovHKmd,
+      html body.app-quality-root .POboz,
+      html body.app-quality-root .U0yGTe,
+      html body.app-quality-root .wMpmnb,
+      html body.app-quality-root .hPAIw.NNrYzc.PSXgBe,
+      html body.app-quality-root .hPAIw.NNrYzc.bF7W5e .NeN1ve {
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
+        color: #ffffff !important;
+        outline: 3px solid #00f0ff !important;
+        outline-offset: 2px !important;
+        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+      }
+      html body.app-quality-root .Vil2sd,
+      html body.app-quality-root .BZ345e,
+      html body.app-quality-root .BZ345e .mRhfIb,
+      html body.app-quality-root .BZ345e .JlHvNe,
+      html body.app-quality-root .BZ345e .UzTcYd,
+      html body.app-quality-root .BZ345e .bWcqr,
+      html body.app-quality-root .iM3bAd.BZ345e,
+      html body.app-quality-root .iM3bAd.BZ345e .mRhfIb,
+      html body.app-quality-root .pfTtpe.RXNFjd,
+      html body.app-quality-root .pfTtpe.RXNFjd .dOPJRc,
+      html body.app-quality-root .uekFVb.oNUMic,
+      html body.app-quality-root .uekFVb.oNUMic .Uir0Qd,
+      html body.app-quality-root .uekFVb.oNUMic .iR7Fqf,
+      html body.app-quality-root .uekFVb.oNUMic .mbA3Ue,
+      html body.app-quality-root .uekFVb.oNUMic .md0WFc,
+      html body.app-quality-root .A3hNWd,
+      html body.app-quality-root .A3hNWd yt-formatted-string,
+      html body.app-quality-root .A3hNWd yt-icon,
+      html body.app-quality-root .ovHKmd .C6iR6,
+      html body.app-quality-root .ovHKmd .G3lP7e,
+      html body.app-quality-root .ovHKmd .rlFqae,
+      html body.app-quality-root .POboz .JsCfxb,
+      html body.app-quality-root .IbTpJf,
+      html body.app-quality-root .FczZjf,
+      html body.app-quality-root .bNqvrc,
+      html body.app-quality-root .tEZkz {
+        color: #ffffff !important;
+        fill: #ffffff !important;
+      }
+
+      /* Toggle / slider "on" fills were solid white */
+      html body.app-quality-root .H421rb .ToslSc,
+      html body.app-quality-root .H421rb .efrBFe,
+      html body.app-quality-root .JazEfe .ToslSc,
+      html body.app-quality-root .JazEfe .efrBFe,
+      html body.app-quality-root .MVFWdb.H421rb .ToslSc,
+      html body.app-quality-root .Sh6AOb.JazEfe .efrBFe {
+        background-color: #06283d !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
+        box-shadow: 0 0 10px rgba(0, 240, 255, 0.45) !important;
+      }
+      html body.app-quality-root .hPAIw.NNrYzc.bF7W5e .qk5RXc {
+        box-shadow: 0 0 0 0.375rem #00f0ff, 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
+      }
+
+      /* Native YouTube card focus paints a white ::before with !important */
+      html body.app-quality-root .HTybHf.TKNJFc::before,
+      html body.app-quality-root .HTybHf.TKNJFc.CGRxHb.LZG1pb .SngJrf::before,
+      html body.app-quality-root .HTybHf.TKNJFc.CGRxHb.aZ2ikd .SngJrf::before,
+      html body.app-quality-root .HTybHf.TKNJFc.xatPkb.Silzne .SngJrf::before,
+      html body.app-quality-root .HTybHf.TKNJFc.xatPkb.r5HzEe .SngJrf::before,
+      html body.app-quality-root .KvDzJc .BzAkXe::before,
+      html body.app-quality-root .V03Xne .BzAkXe::before,
+      html body.app-quality-root .fAObqe .BzAkXe::before,
+      html body.app-quality-root .Zvja2e .BzAkXe::before,
+      html body.app-quality-root .WWhkfb .Zvja2e .BzAkXe::before {
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
+      }
+
+      /* TizenTube's own settings modal: native checkboxes/radios and :focus
+         were still browser-white (and a red focus ring). */
+      .ytaf-ui-container {
+        background-color: #15082e !important;
+        background-image: linear-gradient(155deg, #070412 0%, #15082e 42%, #1d0a3d 70%, #06283d 100%) !important;
+        color: #ffffff !important;
+        border: 2px solid rgba(168, 85, 247, 0.4) !important;
+      }
+      .ytaf-ui-container h1 {
+        color: #00f0ff !important;
+      }
+      .ytaf-ui-container :focus {
+        outline: 3px solid #00f0ff !important;
+        outline-offset: 2px !important;
+        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
+        color: #ffffff !important;
+        border-color: #00f0ff !important;
+      }
+      .ytaf-ui-container input[type='checkbox'],
+      .ytaf-ui-container input[type='radio'] {
+        accent-color: #00f0ff !important;
+        appearance: none !important;
+        -webkit-appearance: none !important;
+        width: 1.4rem !important;
+        height: 1.4rem !important;
+        margin-right: 0.5rem !important;
+        vertical-align: middle !important;
+        background-color: #15082e !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #06283d 100%) !important;
+        border: 2px solid rgba(168, 85, 247, 0.55) !important;
+        border-radius: 4px !important;
+      }
+      .ytaf-ui-container input[type='radio'] {
+        border-radius: 50% !important;
+      }
+      .ytaf-ui-container input[type='checkbox']:checked,
+      .ytaf-ui-container input[type='radio']:checked {
+        background-color: #06283d !important;
+        background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
+        border-color: #00f0ff !important;
+        box-shadow: 0 0 10px rgba(0, 240, 255, 0.55) !important;
+      }
+      .ytaf-ui-container input[type='checkbox']:checked::after {
+        content: '' !important;
+        display: block !important;
+        width: 0.35rem !important;
+        height: 0.7rem !important;
+        margin: 0.05rem 0 0 0.35rem !important;
+        border: solid #00f0ff !important;
+        border-width: 0 0.18rem 0.18rem 0 !important;
+        transform: rotate(45deg) !important;
+      }
+      .ytaf-ui-container input[type='radio']:checked::after {
+        content: '' !important;
+        display: block !important;
+        width: 0.55rem !important;
+        height: 0.55rem !important;
+        margin: 0.25rem auto 0 !important;
+        background: #00f0ff !important;
+        border-radius: 50% !important;
+      }
+      .ytaf-ui-container input[type='checkbox']:focus,
+      .ytaf-ui-container input[type='radio']:focus,
+      .ytaf-ui-container label:focus {
+        outline: 3px solid #00f0ff !important;
+        outline-offset: 2px !important;
+      }
     `;
     (document.head || document.documentElement).appendChild(st);
   }
@@ -527,7 +700,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     }
   } catch (e) {}
-  ttzLog('boot', 'TTZ-TUBE Shield + obsidian-purple/cyan play menu + readable overlays + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
+  ttzLog('boot', 'TTZ-TUBE Shield + full Settings restyle (no leftover white) + obsidian-purple/cyan play menu + Primetime Channels JSON filter + full quality menu (no codec/range strip) + frame-gated watch-mode active');
 
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
