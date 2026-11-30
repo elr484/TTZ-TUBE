@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz31';
+  const VER = '1.15.2-ttz32';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -949,15 +949,23 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }, 1000);
 
   // Background Transcript Sponsor Analyzer (fetches English auto-captions silently with CC OFF — 2-event sliding window!)
-  const _sponsorCueRe = /(this video is sponsored by|today'?s sponsor is|thanks to .{2,28} for sponsoring|brought to you by .{2,28}|sponsored by .{2,25}|use (my |our )?(promo )?code .{1,20} (for|to get)|check out .{2,25} using (my |the )?link|link in the description.{0,25}(discount|off|free trial)|nordvpn|surfshark|expressvpn|incogni|ground news|betterhelp|factor meals|manscaped|raycon|ridge wallet|raid shadow legends|athletic greens|hellofresh|squarespace|skillshare|audible|brilliant\.org|delete\s*me|aura\s+protection)/i;
+  const _sponsorCueRe = /(this video is sponsored by|today'?s sponsor is|thanks to .{2,28} for sponsoring|brought to you by .{2,28}|sponsored by .{2,25}|use (my |our )?(promo )?code .{1,20} (for|to get)|check out .{2,25} using (my |the )?link|link in the description.{0,25}(discount|off|free trial)|go to (walmart|target|gamestop)(\.com)? and check out|available at (walmart|target|gamestop)|walmart\.com|(check out |grab |cop |get |buy |shop )?(my |our )?(new )?(merch|plush|plushie|plushies|mystery (surprise )?box|mini mystery figures)|merch (store|shop|drop|link|is live|out now|available)|done a little bit of plugging|join (my |our )?(patreon|channel member)|nordvpn|surfshark|expressvpn|incogni|ground news|betterhelp|factor meals|manscaped|raycon|ridge wallet|raid shadow legends|athletic greens|hellofresh|squarespace|skillshare|audible|brilliant\.org|delete\s*me|aura\s+protection)/i;
+  const _plugEndRe = /(done a little bit of plugging|back to the video|now back to|alright back to|anyway back to)/i;
+  const _pendingCapByVid = {};
   let _lastAnalyzedCapUrl = '';
+  let _lastAnalyzedVid = '';
   async function analyzeBackgroundTranscript(baseUrl, vidId) {
-    if (!baseUrl || baseUrl === _lastAnalyzedCapUrl) return;
-    if (!(location.hash || '').includes('/watch')) return; // Skip home-screen hover previews for faster TV load times!
+    if (vidId && baseUrl) _pendingCapByVid[vidId] = baseUrl;
+    if (!(location.hash || '').includes('/watch')) return;
+    const curM = (location.hash || '').match(/[?&]v=([^&]+)/);
+    const activeVid = curM ? curM[1] : (vidId || '');
+    if (vidId && activeVid && vidId !== activeVid) return;
+    if (!baseUrl || (baseUrl === _lastAnalyzedCapUrl && activeVid === _lastAnalyzedVid)) return;
     _lastAnalyzedCapUrl = baseUrl;
+    _lastAnalyzedVid = activeVid;
     window.__ttzTranscriptSegs = [];
     try {
-      const url = baseUrl.includes('fmt=') ? baseUrl : (baseUrl + '&fmt=json3');
+      const url = baseUrl.includes('fmt=') ? baseUrl.replace(/fmt=[^&]+/, 'fmt=json3') : (baseUrl + '&fmt=json3');
       const data = await (await fetch(url)).json();
       const events = Array.isArray(data && data.events) ? data.events : [];
       const hits = [];
@@ -969,21 +977,19 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         if (!txt) continue;
         const comb = (t - prevT) <= 6 ? (prevTxt + ' ' + txt).trim() : txt;
         const m = comb.match(_sponsorCueRe);
-        if (m && !(hits.length && (t - hits[hits.length - 1].t) < 4)) {
+        if (m && !(hits.length && (t - hits[hits.length - 1].t) < 3)) {
           const hitT = txt.match(_sponsorCueRe) ? t : prevT;
-          hits.push({ t: hitT, cue: m[0].slice(0, 36) });
+          hits.push({ t: hitT, cue: m[0].slice(0, 36), isEnd: _plugEndRe.test(comb) });
         }
         prevT = t;
         prevTxt = txt;
       }
       if (!hits.length) return;
-      // Wait briefly for SponsorBlock to load segments, then widen any late SB tag OR create synthetic skip windows
       setTimeout(() => {
         try {
           const sbSegs = (window.sponsorblock && Array.isArray(window.sponsorblock.segments)) ? window.sponsorblock.segments : [];
           const synthetic = [];
           for (const h of hits) {
-            // Check if this spoken sponsor cue starts 2s-45s BEFORE an existing SponsorBlock sponsor tag -> widen start!
             const nearSb = sbSegs.find(s => s && (s.category === 'sponsor' || s.category === 'selfpromo') && Array.isArray(s.segment) && h.t < s.segment[0] && (s.segment[0] - h.t) <= 45);
             if (nearSb) {
               const oldStart = nearSb.segment[0];
@@ -991,25 +997,41 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
               ttzLog('sb_tag_widened', h.cue + ' widened ' + Math.round(oldStart) + 's->' + Math.round(nearSb.segment[0]) + 's');
               continue;
             }
-            // Otherwise if already inside an existing SB segment, skip creating duplicate
             const insideSb = sbSegs.some(s => s && Array.isArray(s.segment) && h.t >= (s.segment[0] - 2) && h.t <= (s.segment[1] + 2));
             if (insideSb) continue;
-            // Cluster nearby cues within 50s into one clean skip window
             const prev = synthetic.length ? synthetic[synthetic.length - 1] : null;
             if (prev && (h.t - prev.end) <= 50) {
-              prev.end = Math.max(prev.end, h.t + 18);
-            } else {
-              synthetic.push({ start: Math.max(0, h.t - 1), end: h.t + 35, cue: h.cue });
+              prev.end = h.isEnd ? Math.max(prev.end, h.t + 1.5) : Math.max(prev.end, h.t + 10);
+            } else if (!h.isEnd) {
+              synthetic.push({ start: Math.max(0, h.t - 1), end: h.t + 18, cue: h.cue });
             }
           }
           window.__ttzTranscriptSegs = synthetic;
           if (synthetic.length) {
-            ttzLog('transcript_sponsors_armed', synthetic.length + ' untagged sponsor window(s) armed for ' + (vidId || 'video'));
+            ttzLog('transcript_sponsors_armed', synthetic.length + ' untagged sponsor/merch window(s) armed for ' + (activeVid || 'video'));
           }
         } catch (e) {}
-      }, 2500);
+      }, 2200);
     } catch (e) {}
   }
+  function triggerPendingTranscript() {
+    try {
+      const m = (location.hash || '').match(/[?&]v=([^&]+)/);
+      if (!m) return;
+      const vid = m[1];
+      if (vid === _lastAnalyzedVid) return;
+      if (_pendingCapByVid[vid]) {
+        analyzeBackgroundTranscript(_pendingCapByVid[vid], vid);
+        return;
+      }
+      if (performance && performance.getEntriesByType) {
+        const hit = performance.getEntriesByType('resource').find(e => e.name && e.name.includes('timedtext') && e.name.includes('v=' + vid));
+        if (hit) analyzeBackgroundTranscript(hit.name, vid);
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('hashchange', () => { setTimeout(triggerPendingTranscript, 350); });
+  setInterval(triggerPendingTranscript, 2500);
 
 
   // 3. Drop Primetime Channels shelves / guide entries from browse, guide,
