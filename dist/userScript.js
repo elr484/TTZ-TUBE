@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz33';
+  const VER = '1.15.2-ttz34';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1055,7 +1055,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       if (box && sig === _lastMarkerSig) return;
       _lastMarkerSig = sig;
       if (!all.length) {
-        if (box) box.innerHTML = '';
+        if (box) { while (box.firstChild) box.removeChild(box.firstChild); }
         return;
       }
       const slCss = getComputedStyle(sl);
@@ -1065,11 +1065,14 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         pb.appendChild(box);
       }
       box.style.cssText = 'position:absolute;left:0;width:100%;pointer-events:none;z-index:16;top:' + (slCss.top || '70.5px') + ';height:' + (slCss.height || '9px') + ';';
-      box.innerHTML = all.map(x => {
+      while (box.firstChild) box.removeChild(box.firstChild);
+      for (const x of all) {
         const left = Math.max(0, Math.min(99.6, (x.s / dur) * 100)).toFixed(3);
         const width = Math.max(0.45, Math.min(100 - Number(left), ((x.e - x.s) / dur) * 100)).toFixed(3);
-        return '<div style="position:absolute;top:0;height:100%;left:' + left + '%;width:' + width + '%;background:' + x.c + ';opacity:0.94;border-radius:2px;box-shadow:0 0 6px ' + x.c + ';"></div>';
-      }).join('');
+        const m = document.createElement('div');
+        m.style.cssText = 'position:absolute;top:0;height:100%;left:' + left + '%;width:' + width + '%;background:' + x.c + ';opacity:0.94;border-radius:2px;box-shadow:0 0 6px ' + x.c + ';';
+        box.appendChild(m);
+      }
     } catch (e) {}
   }
   setInterval(renderTtzPlaybarMarkers, 1000);
