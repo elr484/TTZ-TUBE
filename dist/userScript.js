@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz36';
+  const VER = '1.15.2-ttz37';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1003,11 +1003,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
             if (prev && (h.t - prev.end) <= 50) {
               prev.end = h.isEnd ? Math.max(prev.end, h.t + 1.5) : Math.max(prev.end, h.t + 10);
             } else if (!h.isEnd) {
-              synthetic.push({ start: Math.max(0, h.t - 1), end: h.t + 18, cue: h.cue });
+              synthetic.push({ start: Math.max(0, h.t - 2.0), end: h.t + 18, cue: h.cue });
             }
           }
           window.__ttzTranscriptSegs = synthetic;
           renderTtzPlaybarMarkers();
+          bindSeamlessSkipper();
           if (synthetic.length) {
             ttzLog('transcript_sponsors_armed', synthetic.length + ' untagged sponsor/merch window(s) armed for ' + (activeVid || 'video'));
           }
@@ -1096,6 +1097,52 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
   }
   setInterval(renderTtzPlaybarMarkers, 1200);
+  let _seamlessBoundVid = null;
+  let _lastSeamlessJumpTs = 0;
+  function _seamlessJump(vid, targetEnd, kind, detail) {
+    const now = Date.now();
+    if (now - _lastSeamlessJumpTs < 1200) return;
+    _lastSeamlessJumpTs = now;
+    const wasMuted = vid.muted;
+    try {
+      vid.muted = true;
+      vid.currentTime = targetEnd;
+    } catch (e) {}
+    setTimeout(() => { try { if (!wasMuted) vid.muted = false; } catch (e) {} }, 120);
+    ttzLog(kind, detail);
+  }
+  function bindSeamlessSkipper() {
+    try {
+      const vid = document.querySelector('video');
+      if (!vid || _seamlessBoundVid === vid) return;
+      _seamlessBoundVid = vid;
+      vid.addEventListener('timeupdate', () => {
+        if (vid.paused || !isFinite(vid.duration) || vid.duration <= 60) return;
+        const ct = vid.currentTime;
+        const tSegs = window.__ttzTranscriptSegs;
+        if (tSegs && tSegs.length) {
+          for (let i = 0; i < tSegs.length; i++) {
+            const ts = tSegs[i];
+            if (ct >= ts.start && ct < (ts.end - 0.5)) {
+              _seamlessJump(vid, ts.end, 'transcript_sponsor_skipped', ts.cue + ' ' + Math.round(ts.start) + 's->' + Math.round(ts.end) + 's');
+              return;
+            }
+          }
+        }
+        const chs = window.__ttzChapters;
+        if (chs && chs.length) {
+          for (let i = 0; i < chs.length; i++) {
+            const ch = chs[i];
+            if (ch.isSponsor && ct >= ch.start && ct < (ch.end - 0.5)) {
+              _seamlessJump(vid, ch.end, 'chapter_sponsor_skipped', ch.title + ' ' + Math.round(ch.start) + 's->' + Math.round(ch.end) + 's');
+              return;
+            }
+          }
+        }
+      });
+    } catch (e) {}
+  }
+  setInterval(bindSeamlessSkipper, 2000);
   function triggerPendingTranscript() {
     try {
       const m = (location.hash || '').match(/[?&]v=([^&]+)/);
