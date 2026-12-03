@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz39';
+  const VER = '1.15.2-ttz40';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1317,7 +1317,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
         if (chList.length) window.__ttzChapters = chList;
       }
-      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz39)
+      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz40)
       ttzInspectParsedPayload(res);
     } catch (e) {}
     _ttzParseBusy = false;
@@ -1571,6 +1571,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         return;
       }
 
+      // ttz40: YouTube TV /player has no title/author; they arrive in /next. Wait (max 12s) so the log isn't blank.
+      if (!meta.title && (Date.now() - (meta.first_seen || 0)) < 12000) return;
       if (_ttzLastLoggedWatchVid !== vid) {
         _ttzLastLoggedWatchVid = vid;
         ttzQueueEvent({
@@ -1588,26 +1590,59 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
   }
 
+  // ttz40: merge partial metadata from /player and /next into one cache entry
+  function ttzMetaMerge(vid, patch) {
+    if (!vid) return;
+    const cur = _ttzVideoMetaCache[vid] || { video_id: vid, title: '', channel: '', channel_id: '', category: '', duration_sec: 0, keywords: [], first_seen: Date.now() };
+    for (const k of Object.keys(patch)) {
+      const v = patch[k];
+      if (v === '' || v === 0 || v == null || (Array.isArray(v) && !v.length)) continue;
+      cur[k] = v;
+    }
+    _ttzVideoMetaCache[vid] = cur;
+    const keys = Object.keys(_ttzVideoMetaCache);
+    if (keys.length > 60) delete _ttzVideoMetaCache[keys[0]];
+    setTimeout(ttzEnforceOrLogActiveWatch, 250);
+  }
+
   function ttzInspectParsedPayload(res) {
     if (!res || typeof res !== 'object') return;
     // A. Capture full video metadata from InnerTube /player response
     if (res.videoDetails && res.videoDetails.videoId) {
       const vd = res.videoDetails;
       const mf = (res.microformat && res.microformat.playerMicroformatRenderer) || {};
-      _ttzVideoMetaCache[vd.videoId] = {
-        video_id: vd.videoId,
+      ttzMetaMerge(vd.videoId, {
         title: String(vd.title || ''),
         channel: String(vd.author || mf.ownerChannelName || ''),
         channel_id: String(vd.channelId || mf.externalChannelId || ''),
         category: String(mf.category || ''),
         duration_sec: Number(vd.lengthSeconds || 0) || 0,
         keywords: Array.isArray(vd.keywords) ? vd.keywords.slice(0, 15) : []
-      };
-      // Keep cache small
-      const keys = Object.keys(_ttzVideoMetaCache);
-      if (keys.length > 60) delete _ttzVideoMetaCache[keys[0]];
-      setTimeout(ttzEnforceOrLogActiveWatch, 250);
+      });
     }
+
+    // A2. ttz40: YouTube TV puts title/channel in the /next videoMetadataRenderer (not in /player videoDetails)
+    try {
+      const nx = res.contents && res.contents.singleColumnWatchNextResults && res.contents.singleColumnWatchNextResults.results &&
+        res.contents.singleColumnWatchNextResults.results.results && res.contents.singleColumnWatchNextResults.results.results.contents;
+      if (Array.isArray(nx)) {
+        for (let i = 0; i < nx.length; i++) {
+          const isc = nx[i] && nx[i].itemSectionRenderer && nx[i].itemSectionRenderer.contents;
+          if (!Array.isArray(isc)) continue;
+          for (let j = 0; j < isc.length; j++) {
+            const vm = isc[j] && isc[j].videoMetadataRenderer;
+            if (!vm || !vm.videoId) continue;
+            const tObj = vm.title || {};
+            const ttl = tObj.simpleText || (Array.isArray(tObj.runs) ? tObj.runs.map(function(r) { return r.text; }).join('') : '');
+            const ow = (vm.owner && vm.owner.videoOwnerRenderer) || {};
+            const oTitle = ow.title || {};
+            const oName = oTitle.simpleText || (Array.isArray(oTitle.runs) ? oTitle.runs.map(function(r) { return r.text; }).join('') : '');
+            const oId = (ow.navigationEndpoint && ow.navigationEndpoint.browseEndpoint && ow.navigationEndpoint.browseEndpoint.browseId) || '';
+            ttzMetaMerge(vm.videoId, { title: String(ttl || ''), channel: String(oName || ''), channel_id: String(oId || '') });
+          }
+        }
+      }
+    } catch (e) {}
 
     // B. Filter search/browse tiles when Kids Mode is ON
     if (_ttzKidsFilter && _ttzKidsFilter.kids_mode && (res.contents || res.onResponseReceivedCommands || res.continuationContents)) {
@@ -1650,15 +1685,36 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     }, 2400);
   }
 
+  // ttz40: accept string / typed-array / URLSearchParams bodies and Request objects
+  function ttzBodyToStr(b) {
+    try {
+      if (typeof b === 'string') return b;
+      if (!b) return '';
+      if (typeof URLSearchParams !== 'undefined' && b instanceof URLSearchParams) return b.toString();
+      if (b instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(b));
+      if (ArrayBuffer.isView(b)) return new TextDecoder().decode(b);
+    } catch (e) {}
+    return '';
+  }
+  function ttzSearchFromBody(txt) {
+    if (!txt) return;
+    try {
+      const o = _origParseTTZ(txt);
+      if (o && o.query) { ttzRecordSearchQuery(o.query); return; }
+    } catch (e) {}
+    const m = String(txt).match(/"query"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (m) { try { ttzRecordSearchQuery(_origParseTTZ('"' + m[1] + '"')); } catch (e) { ttzRecordSearchQuery(m[1]); } }
+  }
+
   try {
     const _origFetchTTZ = window.fetch;
     if (typeof _origFetchTTZ === 'function') {
       window.fetch = function(input, init) {
         try {
           const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-          if (urlStr.indexOf('/youtubei/v1/search') !== -1 && init && typeof init.body === 'string') {
-            const bObj = _origParseTTZ(init.body);
-            if (bObj && bObj.query) ttzRecordSearchQuery(bObj.query);
+          if (urlStr.indexOf('/youtubei/v1/search') !== -1) {
+            if (init && init.body) ttzSearchFromBody(ttzBodyToStr(init.body));
+            else if (input && typeof input.clone === 'function') input.clone().text().then(ttzSearchFromBody).catch(function() {});
           }
         } catch (e) {}
         return _origFetchTTZ.apply(this, arguments);
@@ -1672,9 +1728,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     };
     XMLHttpRequest.prototype.send = function(body) {
       try {
-        if (this.__ttzUrl && this.__ttzUrl.indexOf('/youtubei/v1/search') !== -1 && typeof body === 'string') {
-          const bObj = _origParseTTZ(body);
-          if (bObj && bObj.query) ttzRecordSearchQuery(bObj.query);
+        if (this.__ttzUrl && this.__ttzUrl.indexOf('/youtubei/v1/search') !== -1 && body) {
+          ttzSearchFromBody(ttzBodyToStr(body));
         }
       } catch (e) {}
       return _origXhrSend.apply(this, arguments);
