@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz38';
+  const VER = '1.15.2-ttz39';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1317,8 +1317,367 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
         if (chList.length) window.__ttzChapters = chList;
       }
+      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz39)
+      ttzInspectParsedPayload(res);
     } catch (e) {}
     _ttzParseBusy = false;
     return res;
   };
+
+  /* TTZ_WATCH_AND_KIDS_FILTER_V1 */
+  const _ttzLocalRelayPort = (function() {
+    const m = (location.search || '').match(/localhost%3A(\d+)|localhost:(\d+)/i);
+    return (m && (m[1] || m[2])) ? (m[1] || m[2]) : '8085';
+  })();
+  const _ttzRelayBase = 'http://localhost:' + _ttzLocalRelayPort;
+  const _ttzPcBeaconUrl = 'http://192.168.50.2:5000/api/tv/ttztube/telemetry';
+
+  let _ttzKidsFilter = { kids_mode: false, blocked_channels: [], approved_channels: [], blocked_keywords: [] };
+  try {
+    const cachedF = _origParseTTZ(localStorage.getItem('ttz_kids_filter_cache') || 'null');
+    if (cachedF && typeof cachedF === 'object') _ttzKidsFilter = cachedF;
+  } catch (e) {}
+  window.__ttzGetKidsFilter = function() { return _ttzKidsFilter; };
+
+  function ttzSaveFilterCache(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    _ttzKidsFilter = cfg;
+    try { localStorage.setItem('ttz_kids_filter_cache', JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  function ttzShowKidsBanner(msgText) {
+    try {
+      let box = document.getElementById('ttz-kids-guard-banner');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'ttz-kids-guard-banner';
+        box.style.cssText = 'position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:2147483647;background:rgba(15,23,42,0.96);border:2px solid #38bdf8;border-radius:16px;padding:14px 26px;color:#f8fafc;font-size:24px;font-weight:800;box-shadow:0 12px 36px rgba(0,0,0,0.75);pointer-events:none;letter-spacing:0.3px;';
+        (document.body || document.documentElement).appendChild(box);
+      }
+      box.textContent = msgText;
+      box.style.display = 'block';
+      clearTimeout(window.__ttzKidsBannerTimer);
+      window.__ttzKidsBannerTimer = setTimeout(function() {
+        if (box) box.style.display = 'none';
+      }, 4000);
+    } catch (e) {}
+  }
+
+  function ttzNormStr(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function ttzMatchKidsBlock(title, channelName, channelId, keywordsArr) {
+    if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode) return null;
+    const chLow = String(channelName || '').trim().toLowerCase();
+    const cidLow = String(channelId || '').trim().toLowerCase();
+
+    // 1. Approved channels always pass unless explicitly blocked
+    const approved = _ttzKidsFilter.approved_channels || [];
+    for (let i = 0; i < approved.length; i++) {
+      const a = approved[i];
+      if (!a) continue;
+      if (cidLow && String(a.channel_id || '').toLowerCase() === cidLow) return null;
+      if (chLow && String(a.name || '').trim().toLowerCase() === chLow) return null;
+    }
+
+    const hayRaw = (String(title || '') + ' ' + String(channelName || '') + ' ' + (Array.isArray(keywordsArr) ? keywordsArr.join(' ') : '')).toLowerCase();
+    const hayNorm = ' ' + ttzNormStr(hayRaw) + ' ';
+    const hayCollapsed = hayNorm.replace(/\s+/g, '');
+
+    // 2. Blocked channels + smart similar-channel / topic terms
+    const blockedChs = _ttzKidsFilter.blocked_channels || [];
+    for (let i = 0; i < blockedChs.length; i++) {
+      const bc = blockedChs[i];
+      if (!bc) continue;
+      const bName = String(bc.name || '').trim().toLowerCase();
+      const bId = String(bc.channel_id || '').trim().toLowerCase();
+      if (cidLow && bId && cidLow === bId) return 'Blocked channel: ' + bc.name;
+      if (bName && (chLow === bName || hayNorm.indexOf(' ' + ttzNormStr(bName) + ' ') !== -1)) {
+        return 'Blocked channel: ' + bc.name;
+      }
+      const sims = bc.similar_terms || [];
+      for (let j = 0; j < sims.length; j++) {
+        const st = ttzNormStr(sims[j]);
+        if (!st || st.length < 4) continue;
+        if (hayNorm.indexOf(' ' + st + ' ') !== -1 || (st.length >= 6 && hayCollapsed.indexOf(st.replace(/\s+/g, '')) !== -1)) {
+          return 'Similar to blocked channel (' + bc.name + '): ' + sims[j];
+        }
+      }
+    }
+
+    // 3. Blocked keywords (violence / horror / mature terms)
+    const kws = _ttzKidsFilter.blocked_keywords || [];
+    for (let i = 0; i < kws.length; i++) {
+      const kw = String(kws[i] || '').toLowerCase();
+      if (!kw) continue;
+      const kwNorm = ttzNormStr(kw);
+      if (!kwNorm) continue;
+      if (hayNorm.indexOf(' ' + kwNorm + ' ') !== -1 || (kwNorm.length >= 5 && hayRaw.indexOf(kw.trim()) !== -1)) {
+        return 'Blocked keyword: ' + kw.trim();
+      }
+    }
+    return null;
+  }
+
+  function ttzFilterKidsItemsInTree(rootObj) {
+    if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode || !rootObj || typeof rootObj !== 'object') return 0;
+    let removedCount = 0;
+    function walkItems(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 14) return;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; ) {
+          const it = node[i];
+          if (it && typeof it === 'object' && (it.tileRenderer || it.lockupViewModel || it.videoRenderer || it.gridVideoRenderer || it.compactVideoRenderer)) {
+            const labelText = ttzHeaderText(it);
+            let chId = '';
+            try {
+              const tr = it.tileRenderer;
+              if (tr && tr.onSelectCommand && tr.onSelectCommand.browseEndpoint) {
+                chId = tr.onSelectCommand.browseEndpoint.browseId || '';
+              }
+            } catch (e) {}
+            const reason = ttzMatchKidsBlock(labelText, '', chId, []);
+            if (reason) {
+              node.splice(i, 1);
+              removedCount++;
+              continue;
+            }
+          }
+          walkItems(it, depth + 1);
+          i++;
+        }
+        return;
+      }
+      for (const k of Object.keys(node)) {
+        if (k === 'streamingData' || k === 'playbackTracking' || k === 'playerConfig' || k === 'adPlacements' || k === 'frameworkUpdates') continue;
+        walkItems(node[k], depth + 1);
+      }
+    }
+    walkItems(rootObj, 0);
+    return removedCount;
+  }
+
+  // Persistent queue in localStorage so zero watch/search logs are lost if PC reboots
+  function ttzQueueEvent(ev) {
+    try {
+      const q = _origParseTTZ(localStorage.getItem('ttz_watch_queue') || '[]');
+      ev.ts_local = new Date().toLocaleString();
+      ev.iso = new Date().toISOString();
+      q.push(ev);
+      if (q.length > 400) q.splice(0, q.length - 400);
+      localStorage.setItem('ttz_watch_queue', JSON.stringify(q));
+      ttzFlushQueue();
+    } catch (e) {}
+  }
+
+  let _ttzFlushing = false;
+  function ttzFlushQueue() {
+    if (_ttzFlushing) return;
+    let q = [];
+    try { q = _origParseTTZ(localStorage.getItem('ttz_watch_queue') || '[]'); } catch (e) { q = []; }
+    if (!q.length) return;
+    _ttzFlushing = true;
+    const batch = q.slice(0, 20);
+    fetch(_ttzRelayBase + '/ttz/telemetry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: batch })
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      if (d && d.ok) {
+        if (d.filter) ttzSaveFilterCache(d.filter);
+        try {
+          const cur = _origParseTTZ(localStorage.getItem('ttz_watch_queue') || '[]');
+          cur.splice(0, batch.length);
+          localStorage.setItem('ttz_watch_queue', JSON.stringify(cur));
+        } catch (e) {}
+      } else {
+        // Fallback passive beacon directly to PC if TV service.js hasn't restarted yet
+        try {
+          const one = batch[0];
+          const img = new Image();
+          img.onload = img.onerror = function() {};
+          img.src = _ttzPcBeaconUrl + '?payload=' + encodeURIComponent(JSON.stringify([one])) + '&_t=' + Date.now();
+          const cur = _origParseTTZ(localStorage.getItem('ttz_watch_queue') || '[]');
+          cur.splice(0, 1);
+          localStorage.setItem('ttz_watch_queue', JSON.stringify(cur));
+        } catch (e2) {}
+      }
+      _ttzFlushing = false;
+    }).catch(function() {
+      try {
+        const one = batch[0];
+        const img = new Image();
+        img.src = _ttzPcBeaconUrl + '?payload=' + encodeURIComponent(JSON.stringify([one])) + '&_t=' + Date.now();
+        const cur = _origParseTTZ(localStorage.getItem('ttz_watch_queue') || '[]');
+        cur.splice(0, 1);
+        localStorage.setItem('ttz_watch_queue', JSON.stringify(cur));
+      } catch (e2) {}
+      _ttzFlushing = false;
+    });
+  }
+
+  function ttzPollFilterConfig() {
+    fetch(_ttzRelayBase + '/ttz/filter').then(function(r) { return r.json(); }).then(function(d) {
+      if (d && d.ok && d.filter) {
+        ttzSaveFilterCache(d.filter);
+      }
+    }).catch(function() {});
+  }
+  setTimeout(ttzPollFilterConfig, 2500);
+  setInterval(ttzPollFilterConfig, 12000);
+  setInterval(ttzFlushQueue, 20000);
+
+  // Cache videoDetails from /player JSON and confirm when actually opened on #/watch (ignores Home hover previews!)
+  const _ttzVideoMetaCache = {};
+  let _ttzLastLoggedWatchVid = '';
+  let _ttzLastPendingFilteredCount = 0;
+
+  function ttzEnforceOrLogActiveWatch() {
+    try {
+      const h = location.hash || '';
+      if (h.indexOf('/watch') === -1) return;
+      const m = h.match(/[?&]v=([^&]+)/);
+      const vid = m ? m[1] : '';
+      if (!vid) return;
+      const meta = _ttzVideoMetaCache[vid];
+      if (!meta) return;
+
+      const blockReason = ttzMatchKidsBlock(meta.title, meta.channel, meta.channel_id, meta.keywords);
+      if (blockReason) {
+        try {
+          const vEl = document.querySelector('video');
+          if (vEl) vEl.pause();
+        } catch (e) {}
+        ttzShowKidsBanner('🛡️ Kids Mode: Blocked (' + (meta.channel || 'Restricted') + ')');
+        if (_ttzLastLoggedWatchVid !== vid + ':blocked') {
+          _ttzLastLoggedWatchVid = vid + ':blocked';
+          ttzQueueEvent({
+            kind: 'watch',
+            video_id: vid,
+            title: meta.title,
+            channel: meta.channel,
+            channel_id: meta.channel_id,
+            category: meta.category,
+            duration_sec: meta.duration_sec,
+            keywords: meta.keywords,
+            blocked: true,
+            reason: blockReason
+          });
+        }
+        setTimeout(function() {
+          if ((location.hash || '').indexOf(vid) !== -1) history.back();
+        }, 350);
+        return;
+      }
+
+      if (_ttzLastLoggedWatchVid !== vid) {
+        _ttzLastLoggedWatchVid = vid;
+        ttzQueueEvent({
+          kind: 'watch',
+          video_id: vid,
+          title: meta.title,
+          channel: meta.channel,
+          channel_id: meta.channel_id,
+          category: meta.category,
+          duration_sec: meta.duration_sec,
+          keywords: meta.keywords,
+          blocked: false
+        });
+      }
+    } catch (e) {}
+  }
+
+  function ttzInspectParsedPayload(res) {
+    if (!res || typeof res !== 'object') return;
+    // A. Capture full video metadata from InnerTube /player response
+    if (res.videoDetails && res.videoDetails.videoId) {
+      const vd = res.videoDetails;
+      const mf = (res.microformat && res.microformat.playerMicroformatRenderer) || {};
+      _ttzVideoMetaCache[vd.videoId] = {
+        video_id: vd.videoId,
+        title: String(vd.title || ''),
+        channel: String(vd.author || mf.ownerChannelName || ''),
+        channel_id: String(vd.channelId || mf.externalChannelId || ''),
+        category: String(mf.category || ''),
+        duration_sec: Number(vd.lengthSeconds || 0) || 0,
+        keywords: Array.isArray(vd.keywords) ? vd.keywords.slice(0, 15) : []
+      };
+      // Keep cache small
+      const keys = Object.keys(_ttzVideoMetaCache);
+      if (keys.length > 60) delete _ttzVideoMetaCache[keys[0]];
+      setTimeout(ttzEnforceOrLogActiveWatch, 250);
+    }
+
+    // B. Filter search/browse tiles when Kids Mode is ON
+    if (_ttzKidsFilter && _ttzKidsFilter.kids_mode && (res.contents || res.onResponseReceivedCommands || res.continuationContents)) {
+      const cut = ttzFilterKidsItemsInTree(res);
+      if (cut > 0) {
+        _ttzLastPendingFilteredCount += cut;
+        ttzLog('kids_filtered', cut + ' restricted video tile(s) hidden');
+      }
+    }
+  }
+
+  window.addEventListener('hashchange', function() {
+    setTimeout(ttzEnforceOrLogActiveWatch, 300);
+  });
+  setInterval(ttzEnforceOrLogActiveWatch, 2000);
+
+  // C. Hook YouTube TV /youtubei/v1/search requests to log searches & warn on blocked queries
+  let _ttzSearchDebounce = null;
+  let _ttzLastSearchLogged = '';
+  function ttzRecordSearchQuery(rawQuery) {
+    const q = String(rawQuery || '').trim();
+    if (q.length < 2) return;
+    clearTimeout(_ttzSearchDebounce);
+    _ttzSearchDebounce = setTimeout(function() {
+      if (q.toLowerCase() === _ttzLastSearchLogged.toLowerCase()) return;
+      _ttzLastSearchLogged = q;
+      const qBlockReason = ttzMatchKidsBlock(q, '', '', []);
+      if (qBlockReason) {
+        ttzShowKidsBanner('🛡️ Kids Mode: Search filtered (' + q + ')');
+      }
+      const filteredN = _ttzLastPendingFilteredCount;
+      _ttzLastPendingFilteredCount = 0;
+      ttzQueueEvent({
+        kind: 'search',
+        query: q,
+        results_filtered: filteredN,
+        blocked: Boolean(qBlockReason),
+        reason: qBlockReason || ''
+      });
+    }, 2400);
+  }
+
+  try {
+    const _origFetchTTZ = window.fetch;
+    if (typeof _origFetchTTZ === 'function') {
+      window.fetch = function(input, init) {
+        try {
+          const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          if (urlStr.indexOf('/youtubei/v1/search') !== -1 && init && typeof init.body === 'string') {
+            const bObj = _origParseTTZ(init.body);
+            if (bObj && bObj.query) ttzRecordSearchQuery(bObj.query);
+          }
+        } catch (e) {}
+        return _origFetchTTZ.apply(this, arguments);
+      };
+    }
+    const _origXhrOpen = XMLHttpRequest.prototype.open;
+    const _origXhrSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function(method, url) {
+      this.__ttzUrl = String(url || '');
+      return _origXhrOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function(body) {
+      try {
+        if (this.__ttzUrl && this.__ttzUrl.indexOf('/youtubei/v1/search') !== -1 && typeof body === 'string') {
+          const bObj = _origParseTTZ(body);
+          if (bObj && bObj.query) ttzRecordSearchQuery(bObj.query);
+        }
+      } catch (e) {}
+      return _origXhrSend.apply(this, arguments);
+    };
+  } catch (e) {}
 })();

@@ -50472,6 +50472,72 @@ setInterval(function () {
     }
   });
 }, 5000);
+/* TTZ_LOCAL_TELEMETRY_PROXY_V1 */
+var _ttzPcHost = '192.168.50.2';
+var _ttzPcPort = 5000;
+
+app.get('/ttz/filter', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    var pcReq = require$$7$1.request({
+      hostname: _ttzPcHost,
+      port: _ttzPcPort,
+      path: '/api/tv/ttztube/filter-public',
+      method: 'GET',
+      timeout: 3000
+    }, function (pcRes) {
+      var chunks = '';
+      pcRes.on('data', function (c) { chunks += c; });
+      pcRes.on('end', function () {
+        res.status(200).type('application/json').send(chunks || '{"ok":false}');
+      });
+    });
+    pcReq.on('timeout', function () { pcReq.destroy(); res.status(200).json({ ok: false, offline: true }); });
+    pcReq.on('error', function () { res.status(200).json({ ok: false, offline: true }); });
+    pcReq.end();
+  } catch (e) {
+    res.status(200).json({ ok: false });
+  }
+});
+
+app.post('/ttz/telemetry', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  var rawBody = '';
+  req.on('data', function (chunk) {
+    if (rawBody.length < 250000) rawBody += chunk;
+  });
+  req.on('end', function () {
+    try {
+      var bodyBuf = Buffer.from(rawBody || '{}', 'utf8');
+      var pcReq = require$$7$1.request({
+        hostname: _ttzPcHost,
+        port: _ttzPcPort,
+        path: '/api/tv/ttztube/telemetry',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': bodyBuf.length
+        },
+        timeout: 3500
+      }, function (pcRes) {
+        var out = '';
+        pcRes.on('data', function (c) { out += c; });
+        pcRes.on('end', function () {
+          res.status(200).type('application/json').send(out || '{"ok":true}');
+        });
+      });
+      pcReq.on('timeout', function () { pcReq.destroy(); res.status(200).json({ ok: false, queued: true }); });
+      pcReq.on('error', function () { res.status(200).json({ ok: false, queued: true }); });
+      pcReq.write(bodyBuf);
+      pcReq.end();
+    } catch (e) {
+      res.status(200).json({ ok: false });
+    }
+  });
+});
+
 app.listen(PORT, function () {
   dialServer.start();
 });
