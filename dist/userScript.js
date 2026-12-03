@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz41';
+  const VER = '1.15.2-ttz42';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1317,7 +1317,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
         if (chList.length) window.__ttzChapters = chList;
       }
-      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz41)
+      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz42)
       ttzInspectParsedPayload(res);
     } catch (e) {}
     _ttzParseBusy = false;
@@ -1450,7 +1450,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     const chHay = meta.hay ? ttzKNorm(meta.hay) : '';
     const ch = ttzFindChannel(meta.channel_id || (V && V.k && V.k.indexOf('name:') !== 0 ? V.k : ''), meta.channel || (V && V.n) || '', chHay);
     const ce = ch ? ttzAct(ch.eric, ch.exp) : null;
-    if (ce) return { s: ce, r: (ce === 'safe' ? 'Approved' : 'Blocked') + ' by Eric (channel)', k: ce === 'safe' ? '' : 'Eric turned this channel off', src: 'Eric' };
+    if (ce) return { s: ce, r: (ce === 'safe' ? 'Approved' : 'Blocked') + ' by Eric (channel)', k: ce === 'safe' ? '' : 'Eric turned this channel off', src: 'Eric', t: 'channel' };
     const hayAll = chHay ? (txt + chHay) : txt;
     const hard = V ? (V.h || []) : ttzFindHits(hayAll, K.hard);
     const soft = V ? (V.so || []) : ttzFindHits(hayAll, K.soft);
@@ -1481,7 +1481,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     const s2 = soft.filter(ok);
     if (s2.length) { const L = ttzHitLabel(s2[0]); return { s: 'blocked', r: L.r, k: L.k, src: 'auto' }; }
     if (cat && approved['category:' + cat.toLowerCase()]) return { s: 'safe', r: 'Approved by Eric (category: ' + cat + ')', src: 'Eric' };
-    if (ch && ch.auto === 'blocked') return { s: 'blocked', r: 'channel blocklist (' + (ch.ar || '') + ')', k: "a channel that isn't on the kids list", src: 'auto' };
+    if (ch && ch.auto === 'blocked') return { s: 'blocked', r: 'channel blocklist (' + (ch.ar || '') + ')', k: "a channel that isn't on the kids list", src: 'auto', t: 'channel' };
     if (ch && ch.auto === 'safe') return { s: 'safe', r: 'channel safe list', src: 'auto' };
     if (V) {
       if (V.ln === 'block') return { s: 'blocked', r: 'grown-up category: ' + cat, k: 'grown-up topics', src: 'auto' };
@@ -1520,43 +1520,205 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     return { blocked: false, r: '' };
   }
 
-  // ---- Friendly full-screen card (obsidian purple / blue, remote-friendly) ----
+  // ---- TTZ42 Kids Mode block screens: storm/vortex background, glass card, one look per block type ----
+  // Pure CSS + inline SVG, transform/opacity animations only, nothing external. The whole layer is removed on close.
   let _ttzCard = null;
   let _ttzCardPauseTimer = null;
+  let _ttzCardAutoClose = null;
+  let _ttzCardKeysBound = false;
+  const _ttzCardTheme = {
+    video:    { a: '#22d3ee', a2: '#2563eb', b1: '#1d4ed8', b2: '#0e7490', glow: 'rgba(34,211,238,0.55)',  line: 'rgba(34,211,238,0.85)' },
+    channel:  { a: '#e879f9', a2: '#7c3aed', b1: '#6d28d9', b2: '#a21caf', glow: 'rgba(232,121,249,0.55)', line: 'rgba(232,121,249,0.85)' },
+    search:   { a: '#fbbf24', a2: '#f97316', b1: '#c2410c', b2: '#a16207', glow: 'rgba(251,191,36,0.50)',  line: 'rgba(251,191,36,0.85)' },
+    checking: { a: '#a5b4fc', a2: '#6366f1', b1: '#4338ca', b2: '#5b21b6', glow: 'rgba(129,140,248,0.55)', line: 'rgba(165,180,252,0.85)' }
+  };
+  const _ttzShield = 'M100 14 L172 42 V100 C172 146 142 178 100 190 C58 178 28 146 28 100 V42 Z';
+  function ttzCardIcon(type, th) {
+    const a = th.a;
+    const defs = '<defs><linearGradient id="ttzkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b1d8f"/><stop offset="1" stop-color="#0f2a6e"/></linearGradient></defs>';
+    if (type === 'channel') {
+      return '<svg viewBox="0 0 200 200" width="250" height="250">' + defs +
+        '<path d="M100 66 L66 22 M100 66 L134 22" stroke="' + a + '" stroke-width="9" stroke-linecap="round" fill="none"/>' +
+        '<circle cx="66" cy="22" r="7" fill="#fff"/><circle cx="134" cy="22" r="7" fill="#fff"/>' +
+        '<rect x="22" y="66" width="156" height="104" rx="22" fill="url(#ttzkG)" stroke="' + a + '" stroke-width="9"/>' +
+        '<rect x="38" y="82" width="104" height="72" rx="12" fill="#0b0626" stroke="rgba(255,255,255,0.35)" stroke-width="3"/>' +
+        '<path d="M52 140 L72 112 L88 128 L104 100 L128 140 Z" fill="rgba(255,255,255,0.14)"/>' +
+        '<circle cx="156" cy="104" r="6" fill="#fff"/><circle cx="156" cy="126" r="6" fill="#fff"/>' +
+        '<circle cx="150" cy="150" r="40" fill="' + a + '" stroke="#12072e" stroke-width="7"/>' +
+        '<path d="M136 146 V138 C136 128 144 122 150 122 C156 122 164 128 164 138 V146" stroke="#12072e" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+        '<rect x="131" y="145" width="38" height="28" rx="7" fill="#12072e"/><circle cx="150" cy="157" r="5" fill="' + a + '"/></svg>';
+    }
+    if (type === 'search') {
+      return '<svg viewBox="0 0 200 200" width="250" height="250">' + defs +
+        '<path d="M126 126 L176 176" stroke="' + a + '" stroke-width="24" stroke-linecap="round"/>' +
+        '<circle cx="84" cy="84" r="60" fill="url(#ttzkG)" stroke="' + a + '" stroke-width="14"/>' +
+        '<path d="M44 66 C52 48 68 40 86 40" stroke="rgba(255,255,255,0.45)" stroke-width="7" stroke-linecap="round" fill="none"/>' +
+        '<g transform="translate(46 44) scale(0.40)"><path d="' + _ttzShield + '" fill="' + a + '" stroke="#12072e" stroke-width="14"/>' +
+        '<path d="M100 62 V112" stroke="#12072e" stroke-width="20" stroke-linecap="round"/><circle cx="100" cy="144" r="12" fill="#12072e"/></g></svg>';
+    }
+    if (type === 'checking') {
+      return '<svg viewBox="0 0 200 200" width="250" height="250">' + defs +
+        '<path d="' + _ttzShield + '" fill="url(#ttzkG)" stroke="' + a + '" stroke-width="9"/>' +
+        '<g class="ttzk-spin" style="transform-origin:100px 104px"><circle cx="100" cy="104" r="42" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="12"/>' +
+        '<path d="M100 62 A42 42 0 0 1 142 104" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/></g></svg>';
+    }
+    return '<svg viewBox="0 0 200 200" width="250" height="250">' + defs +
+      '<path d="' + _ttzShield + '" fill="url(#ttzkG)" stroke="' + a + '" stroke-width="9"/>' +
+      '<path d="M78 66 L78 136 L140 101 Z" fill="#ffffff" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>' +
+      '<g transform="translate(120 116) scale(0.46)"><path d="' + _ttzShield + '" fill="' + a + '" stroke="#12072e" stroke-width="16"/>' +
+      '<path d="M62 100 L88 128 L142 70" stroke="#12072e" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(0 4)"/></g></svg>';
+  }
+  function ttzCardVortex(size, arms, w0, op) {
+    let paths = '';
+    for (let k = 0; k < arms; k++) {
+      const off = (Math.PI * 2 * k) / arms;
+      let d = '';
+      for (let i = 0; i <= 46; i++) {
+        const t = i / 46, ang = off + t * 5.2, r = 28 + t * 450;
+        d += (i ? 'L' : 'M') + (500 + Math.cos(ang) * r).toFixed(1) + ' ' + (500 + Math.sin(ang) * r).toFixed(1);
+      }
+      paths += '<path d="' + d + '" stroke="url(#ttzkV)" stroke-width="' + (w0 + (k % 2) * 7) + '" fill="none" stroke-linecap="round" opacity="' + (op - (k % 2) * 0.12) + '"/>';
+    }
+    return '<svg viewBox="0 0 1000 1000" width="' + size + '" height="' + size + '"><defs><radialGradient id="ttzkV" gradientUnits="userSpaceOnUse" cx="500" cy="500" r="500"><stop offset="0" stop-color="#e9d5ff"/><stop offset="0.35" stop-color="#a855f7"/><stop offset="0.7" stop-color="#3b82f6"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient></defs>' + paths + '</svg>';
+  }
+  function ttzCardParticles(th) {
+    let s = '';
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 53 + 11) % 100, y = 45 + ((i * 37) % 55), sz = 4 + (i % 4) * 2, dur = 6 + (i % 5) * 1.7, del = -((i * 1.3) % 9);
+      const col = i % 3 === 0 ? th.a : (i % 3 === 1 ? '#e9d5ff' : '#7dd3fc');
+      s += '<i class="ttzk-p" style="left:' + x + '%;top:' + y + '%;width:' + sz + 'px;height:' + sz + 'px;background:' + col + ';box-shadow:0 0 14px ' + col + ';animation-duration:' + dur.toFixed(1) + 's;animation-delay:' + del.toFixed(1) + 's"></i>';
+    }
+    return s;
+  }
+  const _ttzBolt = '<svg viewBox="-20 -10 160 420" width="150" height="400"><path d="M86 0 L38 176 L70 176 L30 396 L96 156 L62 156 L100 0 Z" fill="none" stroke="#818cf8" stroke-opacity="0.35" stroke-width="22" stroke-linejoin="round"/><path d="M86 0 L38 176 L70 176 L30 396 L96 156 L62 156 L100 0 Z" fill="none" stroke="#a5b4fc" stroke-opacity="0.7" stroke-width="10" stroke-linejoin="round"/><path d="M86 0 L38 176 L70 176 L30 396 L96 156 L62 156 L100 0 Z" fill="#f5f3ff"/></svg>';
+  function ttzCardCss(th) {
+    return '#ttz-kids-card{position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;overflow:hidden;font-family:Roboto,Arial,sans-serif;color:#fff;display:flex;align-items:center;justify-content:center;' +
+      'background:radial-gradient(ellipse at 50% 42%,#33157a 0%,#1a0b4d 38%,#0b0526 72%,#050216 100%);}' +
+      '#ttz-kids-card .ttzk-layer{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;}' +
+      '#ttz-kids-card .ttzk-glow{background:radial-gradient(ellipse at 50% 46%,rgba(168,85,247,0.38) 0%,rgba(168,85,247,0) 46%),radial-gradient(ellipse at 50% 120%,rgba(37,99,235,0.55) 0%,rgba(37,99,235,0) 55%),radial-gradient(ellipse at 10% 0%,rgba(124,58,237,0.45) 0%,rgba(124,58,237,0) 50%),radial-gradient(ellipse at 95% 10%,' + th.glow + ' 0%,rgba(0,0,0,0) 40%);}' +
+      '#ttz-kids-card .ttzk-vx{position:absolute;left:50%;top:46%;will-change:transform;}' +
+      '#ttz-kids-card .ttzk-vx1{width:1500px;height:1500px;margin:-750px 0 0 -750px;animation:ttzkSpin 70s linear infinite;opacity:.9}' +
+      '#ttz-kids-card .ttzk-vx2{width:980px;height:980px;margin:-490px 0 0 -490px;animation:ttzkSpin 46s linear infinite reverse;opacity:.75}' +
+      '#ttz-kids-card .ttzk-cloud{position:absolute;width:1000px;height:430px;border-radius:50%;will-change:transform;background:radial-gradient(ellipse at 50% 50%,rgba(167,139,250,0.30) 0%,rgba(99,102,241,0.14) 45%,rgba(0,0,0,0) 72%);}' +
+      '#ttz-kids-card .ttzk-c1{left:-260px;top:40px;animation:ttzkDrift 34s ease-in-out infinite alternate}' +
+      '#ttz-kids-card .ttzk-c2{right:-300px;top:380px;animation:ttzkDrift 41s ease-in-out infinite alternate-reverse}' +
+      '#ttz-kids-card .ttzk-c3{left:380px;bottom:-190px;width:1200px;animation:ttzkDrift 52s ease-in-out infinite alternate}' +
+      '#ttz-kids-card .ttzk-p{position:absolute;border-radius:50%;opacity:0;will-change:transform,opacity;animation:ttzkFloat 8s ease-in infinite}' +
+      '#ttz-kids-card .ttzk-bolt{position:absolute;opacity:0;will-change:opacity;}' +
+      '#ttz-kids-card .ttzk-b1{left:140px;top:-30px;transform:rotate(8deg);animation:ttzkZap 9s linear infinite}' +
+      '#ttz-kids-card .ttzk-b2{right:120px;top:300px;transform:rotate(-12deg) scale(.8);animation:ttzkZap 13s linear infinite;animation-delay:-5s}' +
+      '#ttz-kids-card .ttzk-flash{background:radial-gradient(ellipse at 50% 30%,rgba(199,210,254,0.30),rgba(0,0,0,0) 62%);opacity:0;animation:ttzkZap 9s linear infinite}' +
+      '#ttz-kids-card .ttzk-badge{position:absolute;left:56px;top:44px;display:flex;align-items:center;gap:14px;padding:10px 26px 10px 14px;border-radius:999px;background:rgba(10,5,40,0.78);border:3px solid ' + th.line + ';font-size:30px;font-weight:800;letter-spacing:.4px;color:#fff}' +
+      '#ttz-kids-card .ttzk-panel{position:relative;width:1300px;box-sizing:border-box;padding:48px 84px 44px;border-radius:48px;text-align:center;' +
+      'background:linear-gradient(165deg,rgba(58,28,130,0.66) 0%,rgba(16,12,62,0.78) 55%,rgba(10,34,92,0.72) 100%);border:3px solid ' + th.line + ';box-shadow:0 0 110px ' + th.glow + ',0 30px 90px rgba(0,0,0,0.65),inset 0 2px 0 rgba(255,255,255,0.28),inset 0 0 60px rgba(124,58,237,0.20);}' +
+      '#ttz-kids-card .ttzk-sheen{position:absolute;top:0;left:0;right:0;height:46%;border-radius:48px 48px 0 0;background:linear-gradient(180deg,rgba(255,255,255,0.12),rgba(255,255,255,0));pointer-events:none}' +
+      '#ttz-kids-card .ttzk-icon{position:relative;height:262px;display:flex;align-items:center;justify-content:center;margin-bottom:6px}' +
+      '#ttz-kids-card .ttzk-halo{position:absolute;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,' + th.glow + ' 0%,rgba(0,0,0,0) 68%);animation:ttzkPulse 3.4s ease-in-out infinite;will-change:transform,opacity}' +
+      '#ttz-kids-card .ttzk-icon svg{position:relative;animation:ttzkBob 4.2s ease-in-out infinite;will-change:transform}' +
+      '#ttz-kids-card .ttzk-title{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:1px;color:#fff;text-shadow:0 0 34px ' + th.glow + ',0 5px 0 rgba(0,0,0,0.38);margin:6px 0 16px}' +
+      '#ttz-kids-card .ttzk-sub{font-size:38px;line-height:1.38;color:#f1ecff;margin:0 auto 26px;max-width:1040px;text-shadow:0 2px 0 rgba(0,0,0,0.35)}' +
+      '#ttz-kids-card .ttzk-chips{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-bottom:34px;min-height:10px}' +
+      '#ttz-kids-card .ttzk-chip{padding:12px 28px;border-radius:999px;background:rgba(255,255,255,0.10);border:3px solid ' + th.line + ';color:#fff;font-size:30px;font-weight:800}' +
+      '#ttz-kids-card .ttzk-btns{display:flex;gap:30px;justify-content:center}' +
+      '#ttz-kids-card .ttzk-btn{min-width:270px;padding:20px 44px;border-radius:22px;font-size:36px;font-weight:900;color:#fff;background:rgba(255,255,255,0.10);border:4px solid rgba(255,255,255,0.35)}' +
+      '#ttz-kids-card .ttzk-foot{margin-top:26px;font-size:25px;color:#c7d2fe}' +
+      '#ttz-kids-card .ttzk-spin{animation:ttzkSpin 1.1s linear infinite}' +
+      '@keyframes ttzkSpin{to{transform:rotate(360deg)}}' +
+      '@keyframes ttzkDrift{from{transform:translate3d(-60px,0,0)}to{transform:translate3d(120px,24px,0)}}' +
+      '@keyframes ttzkFloat{0%{transform:translate3d(0,0,0);opacity:0}15%{opacity:.95}100%{transform:translate3d(14px,-190px,0);opacity:0}}' +
+      '@keyframes ttzkZap{0%,86%,100%{opacity:0}88%{opacity:.95}90%{opacity:.15}92%{opacity:1}96%{opacity:0}}' +
+      '@keyframes ttzkPulse{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.12);opacity:1}}' +
+      '@keyframes ttzkBob{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-10px,0)}}';
+  }
   function ttzKidsCardHide() {
     try {
-      if (_ttzCard) _ttzCard.el.style.display = 'none';
       clearInterval(_ttzCardPauseTimer);
-      if (_ttzCard) _ttzCard.open = false;
+      clearTimeout(_ttzCardAutoClose);
+      if (_ttzCard) {
+        _ttzCard.open = false;
+        if (_ttzCard.el && _ttzCard.el.parentNode) _ttzCard.el.parentNode.removeChild(_ttzCard.el);  // removing the node also ends every animation
+        if (_ttzCard.st && _ttzCard.st.parentNode) _ttzCard.st.parentNode.removeChild(_ttzCard.st);
+        _ttzCard.el = null;
+        _ttzCard.st = null;
+      }
     } catch (e) {}
   }
   function ttzKidsCardVisible(mode) { return !!(_ttzCard && _ttzCard.open && (!mode || _ttzCard.mode === mode)); }
+  function ttzKidsCardPaint() {
+    if (!_ttzCard) return;
+    const th = _ttzCardTheme[_ttzCard.mode] || _ttzCardTheme.video;
+    _ttzCard.btns.forEach(function(b, i) {
+      if (!b.el) return;
+      const f = i === _ttzCard.focus;
+      b.el.style.background = f ? 'linear-gradient(135deg,' + th.b1 + ',' + th.b2 + ')' : 'rgba(255,255,255,0.10)';
+      b.el.style.borderColor = f ? '#ffffff' : 'rgba(255,255,255,0.35)';
+      b.el.style.boxShadow = f ? '0 0 38px ' + th.glow : 'none';
+      b.el.style.transform = f ? 'scale(1.08)' : 'scale(1)';
+    });
+  }
   function ttzKidsCard(opts) {
     try {
-      if (!_ttzCard) {
-        const el = document.createElement('div');
-        el.id = 'ttz-kids-card';
-        el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;background:linear-gradient(135deg,#14092e 0%,#2b1263 48%,#0b2a5e 100%);font-family:Roboto,Arial,sans-serif;';
-        el.innerHTML = '<div style="max-width:1180px;width:76%;background:rgba(15,10,40,0.82);border:3px solid #38bdf8;border-radius:32px;padding:56px 72px;box-shadow:0 0 80px rgba(124,58,237,0.55);text-align:center;color:#ffffff;">' +
-          '<div id="ttz-kc-icon" style="font-size:104px;line-height:1;margin-bottom:18px;">\uD83D\uDEE1\uFE0F</div>' +
-          '<div id="ttz-kc-title" style="font-size:54px;font-weight:800;letter-spacing:0.3px;margin-bottom:18px;color:#ffffff;"></div>' +
-          '<div id="ttz-kc-sub" style="font-size:31px;line-height:1.4;color:#e9e4ff;margin-bottom:26px;"></div>' +
-          '<div id="ttz-kc-chips" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-bottom:34px;"></div>' +
-          '<div id="ttz-kc-btns" style="display:flex;gap:28px;justify-content:center;"></div>' +
-          '<div style="margin-top:26px;font-size:22px;color:#a5b4fc;">Kids Mode is on \u2022 a grown-up can change this in TTZ Mobile</div></div>';
-        (document.body || document.documentElement).appendChild(el);
-        _ttzCard = { el: el, open: false, mode: '', btns: [], focus: 0, vid: '' };
+      ttzKidsCardHide();
+      if (!_ttzCard) _ttzCard = { el: null, st: null, open: false, mode: '', btns: [], focus: 0, vid: '' };
+      const c = _ttzCard;
+      const mode = _ttzCardTheme[opts.mode] ? opts.mode : 'video';
+      const th = _ttzCardTheme[mode];
+      c.mode = mode;
+      c.vid = opts.vid || '';
+      const st = document.createElement('style');
+      st.id = 'ttz-kids-card-style';
+      st.textContent = ttzCardCss(th);
+      (document.head || document.documentElement).appendChild(st);
+      const el = document.createElement('div');
+      el.id = 'ttz-kids-card';
+      el.innerHTML =
+        '<div class="ttzk-layer ttzk-glow"></div>' +
+        '<div class="ttzk-vx ttzk-vx1">' + ttzCardVortex(1500, 5, 14, 0.55) + '</div>' +
+        '<div class="ttzk-vx ttzk-vx2">' + ttzCardVortex(980, 4, 11, 0.60) + '</div>' +
+        '<div class="ttzk-cloud ttzk-c1"></div><div class="ttzk-cloud ttzk-c2"></div><div class="ttzk-cloud ttzk-c3"></div>' +
+        '<div class="ttzk-layer ttzk-flash"></div><div class="ttzk-bolt ttzk-b1">' + _ttzBolt + '</div><div class="ttzk-bolt ttzk-b2">' + _ttzBolt + '</div>' +
+        '<div class="ttzk-layer">' + ttzCardParticles(th) + '</div>' +
+        '<div class="ttzk-badge"><svg viewBox="0 0 48 48" width="40" height="40"><path d="M6 8H42M10 17H38M15 26H33M20 35H28M24 44V40" stroke="' + th.a + '" stroke-width="5" stroke-linecap="round"/></svg>TTZ Kids Mode</div>' +
+        '<div class="ttzk-panel"><div class="ttzk-sheen"></div>' +
+        '<div class="ttzk-icon"><div class="ttzk-halo"></div>' + ttzCardIcon(mode, th) + '</div>' +
+        '<div class="ttzk-title"></div><div class="ttzk-sub"></div><div class="ttzk-chips"></div><div class="ttzk-btns"></div>' +
+        '<div class="ttzk-foot">A grown-up can change this in TTZ Mobile</div></div>';
+      el.querySelector('.ttzk-title').textContent = opts.title || '';
+      el.querySelector('.ttzk-sub').textContent = opts.sub || '';
+      const chips = el.querySelector('.ttzk-chips');
+      (opts.chips || []).forEach(function(t) {
+        const sp = document.createElement('span');
+        sp.className = 'ttzk-chip';
+        sp.textContent = t;
+        chips.appendChild(sp);
+      });
+      c.btns = opts.buttons || [];
+      c.focus = 0;
+      const bw = el.querySelector('.ttzk-btns');
+      c.btns.forEach(function(b) {
+        const be = document.createElement('div');
+        be.className = 'ttzk-btn';
+        be.textContent = b.label;
+        b.el = be;
+        bw.appendChild(be);
+      });
+      (document.body || document.documentElement).appendChild(el);
+      c.el = el;
+      c.st = st;
+      c.open = true;
+      ttzKidsCardPaint();
+      if (!_ttzCardKeysBound) {
+        _ttzCardKeysBound = true;
         window.addEventListener('keydown', function(ev) {
           if (!_ttzCard || !_ttzCard.open) return;
           const kc = ev.keyCode;
-          const isBack = kc === 10009 || kc === 27 || kc === 8 || kc === 461;
           if (kc === 37 || kc === 39 || kc === 38 || kc === 40) {
             const n = _ttzCard.btns.length;
             if (n) { _ttzCard.focus = (_ttzCard.focus + (kc === 37 || kc === 38 ? n - 1 : 1)) % n; ttzKidsCardPaint(); }
           } else if (kc === 13 || kc === 415 || kc === 10252) {
             const b = _ttzCard.btns[_ttzCard.focus];
             if (b && b.act) b.act();
-          } else if (isBack) {
+          } else if (kc === 10009 || kc === 27 || kc === 8 || kc === 461) {
             const b = _ttzCard.btns[0];
             if (b && b.act) b.act();
           }
@@ -1565,88 +1727,78 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
         }, true);
       }
-      const c = _ttzCard;
-      c.mode = opts.mode || 'video';
-      c.vid = opts.vid || '';
-      c.el.querySelector('#ttz-kc-icon').textContent = opts.icon || '\uD83D\uDEE1\uFE0F';
-      c.el.querySelector('#ttz-kc-title').textContent = opts.title || '';
-      c.el.querySelector('#ttz-kc-sub').textContent = opts.sub || '';
-      const chips = c.el.querySelector('#ttz-kc-chips');
-      chips.innerHTML = '';
-      (opts.chips || []).forEach(function(t) {
-        const sp = document.createElement('span');
-        sp.textContent = t;
-        sp.style.cssText = 'padding:12px 26px;border-radius:999px;background:rgba(56,189,248,0.16);border:2px solid #38bdf8;color:#ffffff;font-size:28px;font-weight:700;';
-        chips.appendChild(sp);
-      });
-      c.btns = opts.buttons || [];
-      c.focus = 0;
-      const bw = c.el.querySelector('#ttz-kc-btns');
-      bw.innerHTML = '';
-      c.btns.forEach(function(b) {
-        const be = document.createElement('div');
-        be.textContent = b.label;
-        be.style.cssText = 'min-width:240px;padding:20px 40px;border-radius:18px;font-size:32px;font-weight:800;color:#ffffff;background:#4c1d95;border:4px solid transparent;transition:transform .12s;';
-        b.el = be;
-        bw.appendChild(be);
-      });
-      ttzKidsCardPaint();
-      c.el.style.display = 'flex';
-      c.open = true;
-      clearInterval(_ttzCardPauseTimer);
-      if (c.mode !== 'search') {
+      if (mode === 'video' || mode === 'channel' || mode === 'checking') {
         const hold = function() { try { const v = document.querySelector('video'); if (v && !v.paused) v.pause(); } catch (e) {} };
         hold();
         _ttzCardPauseTimer = setInterval(hold, 300);
       }
+      if (mode === 'search') _ttzCardAutoClose = setTimeout(ttzKidsCardHide, 20000);
     } catch (e) {}
-  }
-  function ttzKidsCardPaint() {
-    if (!_ttzCard) return;
-    _ttzCard.btns.forEach(function(b, i) {
-      if (!b.el) return;
-      const f = i === _ttzCard.focus;
-      b.el.style.background = f ? 'linear-gradient(135deg,#7c3aed,#2563eb)' : '#3b1a78';
-      b.el.style.borderColor = f ? '#7dd3fc' : 'rgba(125,211,252,0.25)';
-      b.el.style.transform = f ? 'scale(1.08)' : 'scale(1)';
-    });
   }
   function ttzKidsLeaveWatch(home) {
     ttzKidsCardHide();
     try {
       if (home) location.hash = '#/';
-      else if ((location.hash || '').indexOf('/watch') !== -1) history.back();
+      else history.back();
     } catch (e) {}
   }
+  function ttzKidsSuggestChips(prefix) {
+    return (ttzKidsK().suggestions || []).slice(0, 4).map(function(s) { return (prefix || '') + s; });
+  }
   function ttzKidsShowVideoBlock(vid, verdict) {
+    const unknown = verdict && verdict.s === 'unknown';
     ttzKidsCard({
       mode: 'video', vid: vid,
-      title: "This video isn't available in Kids Mode",
-      sub: verdict && verdict.s === 'unknown'
-        ? "We couldn't check this video yet, so it's paused for now. Try another one!"
-        : 'It looks like it has ' + ((verdict && verdict.k) || 'a blocked topic') + '. Ask a grown-up if you think this is a mistake.',
-      chips: (ttzKidsK().suggestions || []).slice(0, 4).map(function(s) { return 'Try: ' + s; }),
+      title: 'Video Not Available',
+      sub: unknown ? "We couldn't check this video yet, so it's paused for now. Try another one!"
+        : 'This video has ' + ((verdict && verdict.k) || 'a blocked topic') + ', so it can\u2019t play in Kids Mode. Ask a grown-up if you think this is a mistake.',
+      chips: ttzKidsSuggestChips('Try: '),
+      buttons: [{ label: '\u25C0  Go Back', act: function() { ttzKidsLeaveWatch(false); } }, { label: '\u2302  Home', act: function() { ttzKidsLeaveWatch(true); } }]
+    });
+  }
+  function ttzKidsShowChannelBlock(vid, verdict) {
+    ttzKidsCard({
+      mode: 'channel', vid: vid,
+      title: 'Channel Not Available',
+      sub: 'This channel isn\u2019t on the Kids Mode list yet. Ask a grown-up to unlock it in TTZ Mobile.',
+      chips: ttzKidsSuggestChips('Try: '),
       buttons: [{ label: '\u25C0  Go Back', act: function() { ttzKidsLeaveWatch(false); } }, { label: '\u2302  Home', act: function() { ttzKidsLeaveWatch(true); } }]
     });
   }
   function ttzKidsShowChecking(vid) {
     ttzKidsCard({
-      mode: 'checking', vid: vid, icon: '\u23F3',
-      title: 'Checking this video for Kids Mode\u2026',
-      sub: 'One moment \u2014 this only takes a second.',
+      mode: 'checking', vid: vid,
+      title: 'Checking This Video\u2026',
+      sub: 'Making sure it\u2019s okay for Kids Mode. One moment!',
       chips: [],
       buttons: [{ label: '\u25C0  Go Back', act: function() { ttzKidsLeaveWatch(false); } }]
     });
   }
   function ttzKidsShowSearchBlock(q, sv, usedSuggestion) {
-    const sugg = (ttzKidsK().suggestions || ['Minecraft', 'LEGO', 'Animals']).slice(0, 5);
     ttzKidsCard({
       mode: 'search',
-      title: "That search isn't available in Kids Mode",
-      sub: usedSuggestion ? ('Try one of these instead \u2014 we searched "' + usedSuggestion + '" for you.') : 'Try one of these instead:',
-      chips: sugg,
+      title: 'Search Not Available',
+      sub: usedSuggestion ? ('That search isn\u2019t available in Kids Mode. Try one of these \u2014 we searched \u201C' + usedSuggestion + '\u201D for you.') : 'That search isn\u2019t available in Kids Mode. Try one of these instead:',
+      chips: (ttzKidsK().suggestions || ['Minecraft', 'LEGO', 'Animals']).slice(0, 5),
       buttons: [{ label: 'OK', act: function() { ttzKidsCardHide(); } }]
     });
+  }
+
+  // Channel pages: if Kids Mode is on and the page being opened is a blocked channel, show the "Channel Not Available" screen.
+  function ttzKidsChannelPageGate(h) {
+    try {
+      const on = Boolean(_ttzKidsFilter && _ttzKidsFilter.kids_mode);
+      const m = on ? String(h || '').match(/UC[A-Za-z0-9_-]{22}/) : null;
+      const cid = m ? m[0] : '';
+      const key = 'page:' + cid;
+      if (_ttzCard && _ttzCard.open && _ttzCard.mode === 'channel' && String(_ttzCard.vid).indexOf('page:') === 0 && _ttzCard.vid !== key) { ttzKidsCardHide(); return; }
+      if (!cid) return;
+      const ch = ttzFindChannel(cid, '', '');
+      if (ch && ttzChEff(ch) === 'blocked' && (!ttzKidsCardVisible('channel') || _ttzCard.vid !== key)) {
+        ttzKidsShowChannelBlock(key, { s: 'blocked' });
+        ttzQueueEvent({ kind: 'blocked', block_type: 'channel', channel: ch.n, channel_id: cid, blocked: true, reason: 'blocked channel page' });
+      }
+    } catch (e) {}
   }
 
   // ---- Ask the PC to classify (via the TizenBrew relay -> PC telemetry) ----
@@ -1827,7 +1979,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   function ttzEnforceOrLogActiveWatch() {
     try {
       const h = location.hash || '';
-      if (h.indexOf('/watch') === -1) return;
+      if (h.indexOf('/watch') === -1) { ttzKidsChannelPageGate(h); return; }
       const m = h.match(/[?&]v=([^&]+)/);
       const vid = m ? m[1] : '';
       if (!vid) return;
@@ -1865,12 +2017,13 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
           const vEl = document.querySelector('video');
           if (vEl) vEl.pause();
         } catch (e) {}
-        if (!ttzKidsCardVisible('video') || _ttzCard.vid !== vid) ttzKidsShowVideoBlock(vid, kv);
+        const bm = (kv && kv.t === 'channel') ? 'channel' : 'video';
+        if (!ttzKidsCardVisible(bm) || _ttzCard.vid !== vid) { if (bm === 'channel') ttzKidsShowChannelBlock(vid, kv); else ttzKidsShowVideoBlock(vid, kv); }
         if (_ttzLastLoggedWatchVid !== vid + ':blocked') {
           _ttzLastLoggedWatchVid = vid + ':blocked';
           ttzQueueEvent({
             kind: 'blocked',
-            block_type: 'video',
+            block_type: (kv && kv.t === 'channel') ? 'channel' : 'video',
             video_id: vid,
             title: meta.title,
             channel: meta.channel,
