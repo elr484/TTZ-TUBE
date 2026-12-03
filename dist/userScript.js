@@ -1656,7 +1656,89 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       b.el.style.transform = f ? 'scale(1.08)' : 'scale(1)';
     });
   }
+  // The TV page enforces Trusted Types, so a raw innerHTML string throws there. Build through a policy;
+  // if the policy is refused we fall back to a plain DOM-built card so a block can never fail silently.
+  let _ttzTTPolicy;
+  function ttzCardSetHtml(el, html) {
+    try {
+      if (window.trustedTypes && window.trustedTypes.createPolicy) {
+        if (_ttzTTPolicy === undefined) {
+          const mk = function(n) { return window.trustedTypes.createPolicy(n, { createHTML: function(x) { return x; } }); };
+          try { _ttzTTPolicy = mk('ttz-kids-card'); } catch (e1) { try { _ttzTTPolicy = mk('ttz-kids-card-' + Date.now()); } catch (e2) { _ttzTTPolicy = null; } }
+        }
+        if (_ttzTTPolicy) { el.innerHTML = _ttzTTPolicy.createHTML(html); return; }
+      }
+    } catch (e) {}
+    el.innerHTML = html;
+  }
+  function ttzCardBindKeys() {
+    if (_ttzCardKeysBound) return;
+    _ttzCardKeysBound = true;
+    window.addEventListener('keydown', function(ev) {
+      if (!_ttzCard || !_ttzCard.open) return;
+      const kc = ev.keyCode;
+      if (kc === 37 || kc === 39 || kc === 38 || kc === 40) {
+        const n = _ttzCard.btns.length;
+        if (n) { _ttzCard.focus = (_ttzCard.focus + (kc === 37 || kc === 38 ? n - 1 : 1)) % n; ttzKidsCardPaint(); }
+      } else if (kc === 13 || kc === 415 || kc === 10252) {
+        const b = _ttzCard.btns[_ttzCard.focus];
+        if (b && b.act) b.act();
+      } else if (kc === 10009 || kc === 27 || kc === 8 || kc === 461) {
+        const b = _ttzCard.btns[0];
+        if (b && b.act) b.act();
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    }, true);
+  }
+  function ttzCardFinish(c, mode) {
+    c.open = true;
+    ttzKidsCardPaint();
+    ttzCardBindKeys();
+    if (mode === 'video' || mode === 'channel' || mode === 'checking') {
+      const hold = function() { try { const v = document.querySelector('video'); if (v && !v.paused) v.pause(); } catch (e) {} };
+      hold();
+      _ttzCardPauseTimer = setInterval(hold, 300);
+    }
+    if (mode === 'search') _ttzCardAutoClose = setTimeout(ttzKidsCardHide, 20000);
+  }
+  function ttzKidsCardPlain(opts) {
+    // Minimal card using only createElement/textContent (works under any Trusted Types policy).
+    try {
+      ttzKidsCardHide();
+      if (!_ttzCard) _ttzCard = { el: null, st: null, open: false, mode: '', btns: [], focus: 0, vid: '' };
+      const c = _ttzCard;
+      const mode = _ttzCardTheme[opts.mode] ? opts.mode : 'video';
+      c.mode = mode;
+      c.vid = opts.vid || '';
+      const el = document.createElement('div');
+      el.id = 'ttz-kids-card';
+      el.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;box-sizing:border-box;padding:230px 120px 0;text-align:center;color:#fff;font-family:Roboto,Arial,sans-serif;background:linear-gradient(135deg,#14092e 0%,#2b1263 50%,#0b2a5e 100%)';
+      const mk = function(css, txt) { const d = document.createElement('div'); d.style.cssText = css; d.textContent = txt; el.appendChild(d); return d; };
+      mk('font-size:30px;font-weight:800;color:#c7d2fe;margin-bottom:24px', 'TTZ Kids Mode');
+      mk('font-size:92px;font-weight:900;margin-bottom:20px', opts.title || '');
+      mk('font-size:38px;line-height:1.4;color:#f1ecff;margin:0 auto 40px;max-width:1100px', opts.sub || '');
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:30px;justify-content:center';
+      c.btns = opts.buttons || [];
+      c.focus = 0;
+      c.btns.forEach(function(b) {
+        const be = document.createElement('div');
+        be.textContent = b.label;
+        be.style.cssText = 'min-width:270px;padding:20px 44px;border-radius:22px;font-size:36px;font-weight:900;color:#fff;border:4px solid #fff';
+        b.el = be;
+        row.appendChild(be);
+      });
+      el.appendChild(row);
+      (document.body || document.documentElement).appendChild(el);
+      c.el = el;
+      c.st = null;
+      ttzCardFinish(c, mode);
+    } catch (e) {}
+  }
   function ttzKidsCard(opts) {
+    let st = null, el = null;
     try {
       ttzKidsCardHide();
       if (!_ttzCard) _ttzCard = { el: null, st: null, open: false, mode: '', btns: [], focus: 0, vid: '' };
@@ -1665,13 +1747,12 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       const th = _ttzCardTheme[mode];
       c.mode = mode;
       c.vid = opts.vid || '';
-      const st = document.createElement('style');
+      st = document.createElement('style');
       st.id = 'ttz-kids-card-style';
       st.textContent = ttzCardCss(th);
-      (document.head || document.documentElement).appendChild(st);
-      const el = document.createElement('div');
+      el = document.createElement('div');
       el.id = 'ttz-kids-card';
-      el.innerHTML =
+      ttzCardSetHtml(el,
         '<div class="ttzk-layer ttzk-glow"></div>' +
         '<div class="ttzk-vx ttzk-vx1">' + ttzCardVortex(1500, 5, 14, 0.55) + '</div>' +
         '<div class="ttzk-vx ttzk-vx2">' + ttzCardVortex(980, 4, 11, 0.60) + '</div>' +
@@ -1682,7 +1763,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         '<div class="ttzk-panel"><div class="ttzk-sheen"></div>' +
         '<div class="ttzk-icon"><div class="ttzk-halo"></div>' + ttzCardIcon(mode, th) + '</div>' +
         '<div class="ttzk-title"></div><div class="ttzk-sub"></div><div class="ttzk-chips"></div><div class="ttzk-btns"></div>' +
-        '<div class="ttzk-foot">A grown-up can change this in TTZ Mobile</div></div>';
+        '<div class="ttzk-foot">A grown-up can change this in TTZ Mobile</div></div>');
       el.querySelector('.ttzk-title').textContent = opts.title || '';
       el.querySelector('.ttzk-sub').textContent = opts.sub || '';
       const chips = el.querySelector('.ttzk-chips');
@@ -1702,38 +1783,15 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         b.el = be;
         bw.appendChild(be);
       });
+      (document.head || document.documentElement).appendChild(st);
       (document.body || document.documentElement).appendChild(el);
       c.el = el;
       c.st = st;
-      c.open = true;
-      ttzKidsCardPaint();
-      if (!_ttzCardKeysBound) {
-        _ttzCardKeysBound = true;
-        window.addEventListener('keydown', function(ev) {
-          if (!_ttzCard || !_ttzCard.open) return;
-          const kc = ev.keyCode;
-          if (kc === 37 || kc === 39 || kc === 38 || kc === 40) {
-            const n = _ttzCard.btns.length;
-            if (n) { _ttzCard.focus = (_ttzCard.focus + (kc === 37 || kc === 38 ? n - 1 : 1)) % n; ttzKidsCardPaint(); }
-          } else if (kc === 13 || kc === 415 || kc === 10252) {
-            const b = _ttzCard.btns[_ttzCard.focus];
-            if (b && b.act) b.act();
-          } else if (kc === 10009 || kc === 27 || kc === 8 || kc === 461) {
-            const b = _ttzCard.btns[0];
-            if (b && b.act) b.act();
-          }
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-        }, true);
-      }
-      if (mode === 'video' || mode === 'channel' || mode === 'checking') {
-        const hold = function() { try { const v = document.querySelector('video'); if (v && !v.paused) v.pause(); } catch (e) {} };
-        hold();
-        _ttzCardPauseTimer = setInterval(hold, 300);
-      }
-      if (mode === 'search') _ttzCardAutoClose = setTimeout(ttzKidsCardHide, 20000);
-    } catch (e) {}
+      ttzCardFinish(c, mode);
+    } catch (e) {
+      try { if (st && st.parentNode) st.parentNode.removeChild(st); if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e2) {}
+      ttzKidsCardPlain(opts);
+    }
   }
   function ttzKidsLeaveWatch(home) {
     ttzKidsCardHide();
