@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz40';
+  const VER = '1.15.2-ttz41';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1317,7 +1317,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
         if (chList.length) window.__ttzChapters = chList;
       }
-      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz40)
+      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz41)
       ttzInspectParsedPayload(res);
     } catch (e) {}
     _ttzParseBusy = false;
@@ -1342,6 +1342,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   function ttzSaveFilterCache(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     _ttzKidsFilter = cfg;
+    try { if (cfg.kids && cfg.kids.server_now) _ttzSkew = cfg.kids.server_now * 1000 - Date.now(); } catch (e) {}
     try { localStorage.setItem('ttz_kids_filter_cache', JSON.stringify(cfg)); } catch (e) {}
   }
 
@@ -1367,61 +1368,349 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     return String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
-  function ttzMatchKidsBlock(title, channelName, channelId, keywordsArr) {
-    if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode) return null;
-    const chLow = String(channelName || '').trim().toLowerCase();
-    const cidLow = String(channelId || '').trim().toLowerCase();
-
-    // 1. Approved channels always pass unless explicitly blocked
-    const approved = _ttzKidsFilter.approved_channels || [];
-    for (let i = 0; i < approved.length; i++) {
-      const a = approved[i];
-      if (!a) continue;
-      if (cidLow && String(a.channel_id || '').toLowerCase() === cidLow) return null;
-      if (chLow && String(a.name || '').trim().toLowerCase() === chLow) return null;
-    }
-
-    const hayRaw = (String(title || '') + ' ' + String(channelName || '') + ' ' + (Array.isArray(keywordsArr) ? keywordsArr.join(' ') : '')).toLowerCase();
-    const hayNorm = ' ' + ttzNormStr(hayRaw) + ' ';
-    const hayCollapsed = hayNorm.replace(/\s+/g, '');
-
-    // 2. Blocked channels + smart similar-channel / topic terms
-    const blockedChs = _ttzKidsFilter.blocked_channels || [];
-    for (let i = 0; i < blockedChs.length; i++) {
-      const bc = blockedChs[i];
-      if (!bc) continue;
-      const bName = String(bc.name || '').trim().toLowerCase();
-      const bId = String(bc.channel_id || '').trim().toLowerCase();
-      if (cidLow && bId && cidLow === bId) return 'Blocked channel: ' + bc.name;
-      if (bName && (chLow === bName || hayNorm.indexOf(' ' + ttzNormStr(bName) + ' ') !== -1)) {
-        return 'Blocked channel: ' + bc.name;
-      }
-      const sims = bc.similar_terms || [];
-      for (let j = 0; j < sims.length; j++) {
-        const st = ttzNormStr(sims[j]);
-        if (!st || st.length < 4) continue;
-        if (hayNorm.indexOf(' ' + st + ' ') !== -1 || (st.length >= 6 && hayCollapsed.indexOf(st.replace(/\s+/g, '')) !== -1)) {
-          return 'Similar to blocked channel (' + bc.name + '): ' + sims[j];
-        }
+  /* TTZ41_KIDS_V2: auto Safe/Blocked lists + Eric's timed overrides + friendly block cards */
+  var _ttzSkew = 0;
+  function ttzNow() { return Date.now() + _ttzSkew; }
+  const _ttzKidsDefaultGroups = {
+    hard: { sexual: ['porn*', 'nsfw', '18+', 'onlyfans', 'nude*', 'xxx', 'sex', 'sexy'], profanity: ['fuck*', 'shit*', 'bitch*'], gore: ['gore', 'decapitat*', 'dismember*'] },
+    soft: { horror: ['horror', 'scary', 'creepy*', 'jumpscare*'], violence: ['murder*', 'killing', 'shooting*', 'blood', 'bloody'] }
+  };
+  const _ttzRxCache = {};
+  function ttzTermRx(t) {
+    t = String(t || '').toLowerCase().trim();
+    if (_ttzRxCache[t]) return _ttzRxCache[t];
+    const stem = /\*$/.test(t);
+    const body = t.replace(/\*$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const rx = new RegExp('(^|[^a-z0-9])' + body + (stem ? '' : '(?![a-z0-9])'));
+    _ttzRxCache[t] = rx;
+    return rx;
+  }
+  function ttzKNorm(s) {
+    return ' ' + String(s || '').toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9+']/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  }
+  function ttzFindHits(text, groups) {
+    const out = [];
+    for (const g in (groups || {})) {
+      const arr = groups[g] || [];
+      for (let i = 0; i < arr.length; i++) {
+        if (ttzTermRx(arr[i]).test(text)) { out.push(g + ':' + String(arr[i]).replace(/\*$/, '')); break; }
       }
     }
-
-    // 3. Blocked keywords (violence / horror / mature terms)
-    const kws = _ttzKidsFilter.blocked_keywords || [];
-    for (let i = 0; i < kws.length; i++) {
-      const kw = String(kws[i] || '').toLowerCase();
-      if (!kw) continue;
-      const kwNorm = ttzNormStr(kw);
-      if (!kwNorm) continue;
-      if (hayNorm.indexOf(' ' + kwNorm + ' ') !== -1 || (kwNorm.length >= 5 && hayRaw.indexOf(kw.trim()) !== -1)) {
-        return 'Blocked keyword: ' + kw.trim();
+    return out;
+  }
+  function ttzKidsK() {
+    const f = _ttzKidsFilter || {};
+    if (f.kids && f.kids.v) return f.kids;
+    const soft = Object.assign({}, _ttzKidsDefaultGroups.soft);
+    if (Array.isArray(f.blocked_keywords) && f.blocked_keywords.length) soft.custom = f.blocked_keywords.map(function(k) { return String(k).trim(); });
+    return { v: 0, unknown_policy: 'check', hard: _ttzKidsDefaultGroups.hard, soft: soft, channels: [], videos: {}, topics: [], suggestions: ['Minecraft', 'LEGO', 'Animals', 'Science for kids'] };
+  }
+  function ttzAct(status, exp) {
+    if (!status) return null;
+    if (exp && Number(exp) * 1000 <= ttzNow()) return null;  // Eric's timed approval expired -> back to auto
+    return status;
+  }
+  function ttzFindChannel(chId, chName, hayNorm) {
+    const K = ttzKidsK();
+    const list = K.channels || [];
+    const id = String(chId || '').trim();
+    const nm = ttzKNorm(chName).trim();
+    for (let i = 0; i < list.length; i++) if (id && (list[i].id === id || list[i].k === id)) return list[i];
+    for (let i = 0; i < list.length; i++) if (nm && ttzKNorm(list[i].n).trim() === nm) return list[i];
+    if (hayNorm) {
+      // name seen in a tile's text: only trusted for BLOCKING (a title that mentions an approved channel is not approval)
+      for (let i = 0; i < list.length; i++) {
+        const n2 = ttzKNorm(list[i].n).trim();
+        if (n2.length >= 4 && hayNorm.indexOf(' ' + n2 + ' ') !== -1 && ttzChEff(list[i]) === 'blocked') return list[i];
       }
     }
     return null;
   }
+  function ttzChEff(ch) {
+    if (!ch) return null;
+    return ttzAct(ch.eric, ch.exp) || ch.auto || 'learning';
+  }
+  const _ttzKidWords = {
+    sexual: 'grown-up content', profanity: 'grown-up language', gore: 'violence', violence: 'violence', horror: 'scary stuff',
+    'creepy-kids': 'scary stuff', drugs: 'grown-up topics', gambling: 'gambling', custom: 'a blocked topic'
+  };
+  function ttzHitLabel(h) {
+    const g = String(h).split(':')[0];
+    const term = String(h).slice(g.length + 1).replace(' (description)', '');
+    return { r: term ? (g + ' word "' + term + '"') : g, k: _ttzKidWords[g] || 'a blocked topic' };
+  }
+  function ttzKidsVerdict(meta) {
+    meta = meta || {};
+    const K = ttzKidsK();
+    const vid = String(meta.video_id || '');
+    const V = vid ? (K.videos || {})[vid] : null;
+    const ve = V ? ttzAct(V.eric, V.exp) : null;
+    if (ve) return { s: ve, r: (ve === 'safe' ? 'Approved' : 'Blocked') + ' by Eric (video)', k: ve === 'safe' ? '' : 'Eric turned this one off', src: 'Eric' };
+    const txt = (V && V.txt) ? (' ' + V.txt + ' ') : ttzKNorm(String(meta.title || '') + ' ' + (Array.isArray(meta.keywords) ? meta.keywords.join(' ') : ''));
+    const chHay = meta.hay ? ttzKNorm(meta.hay) : '';
+    const ch = ttzFindChannel(meta.channel_id || (V && V.k && V.k.indexOf('name:') !== 0 ? V.k : ''), meta.channel || (V && V.n) || '', chHay);
+    const ce = ch ? ttzAct(ch.eric, ch.exp) : null;
+    if (ce) return { s: ce, r: (ce === 'safe' ? 'Approved' : 'Blocked') + ' by Eric (channel)', k: ce === 'safe' ? '' : 'Eric turned this channel off', src: 'Eric' };
+    const hayAll = chHay ? (txt + chHay) : txt;
+    const hard = V ? (V.h || []) : ttzFindHits(hayAll, K.hard);
+    const soft = V ? (V.so || []) : ttzFindHits(hayAll, K.soft);
+    const cat = String((V && V.c) || meta.category || '');
+    const approved = {};
+    const tps = K.topics || [];
+    for (let i = 0; i < tps.length; i++) {
+      const tp = tps[i];
+      if (!ttzAct(tp.s, tp.exp)) continue;
+      const kind = String(tp.k).split(':')[0];
+      const val = String(tp.k).slice(kind.length + 1);
+      let hit = false;
+      if (kind === 'category') hit = cat && cat.toLowerCase() === val.toLowerCase();
+      else if (kind === 'group') hit = hard.concat(soft).some(function(h) { return String(h).split(':')[0] === val; });
+      else hit = ttzTermRx(val).test(hayAll);
+      if (tp.s === 'blocked' && hit) return { s: 'blocked', r: 'Blocked by Eric (topic: ' + val + ')', k: 'a topic Eric turned off', src: 'Eric' };
+      if (tp.s === 'safe') approved[String(tp.k).toLowerCase()] = 1;
+    }
+    function ok(h) {
+      const g = String(h).split(':')[0];
+      const term = String(h).slice(g.length + 1).replace(' (description)', '').toLowerCase();
+      return !approved['group:' + g] && !approved['keyword:' + term];
+    }
+    if (V && V.a && !approved['keyword:age-restricted']) return { s: 'blocked', r: 'YouTube age-restricted', k: 'an age limit', src: 'auto' };
+    const h2 = hard.filter(ok);
+    if (h2.length) { const L = ttzHitLabel(h2[0]); return { s: 'blocked', r: L.r, k: L.k, src: 'auto' }; }
+    if (V && V.m) return { s: 'safe', r: 'made for kids', src: 'auto' };
+    const s2 = soft.filter(ok);
+    if (s2.length) { const L = ttzHitLabel(s2[0]); return { s: 'blocked', r: L.r, k: L.k, src: 'auto' }; }
+    if (cat && approved['category:' + cat.toLowerCase()]) return { s: 'safe', r: 'Approved by Eric (category: ' + cat + ')', src: 'Eric' };
+    if (ch && ch.auto === 'blocked') return { s: 'blocked', r: 'channel blocklist (' + (ch.ar || '') + ')', k: "a channel that isn't on the kids list", src: 'auto' };
+    if (ch && ch.auto === 'safe') return { s: 'safe', r: 'channel safe list', src: 'auto' };
+    if (V) {
+      if (V.ln === 'block') return { s: 'blocked', r: 'grown-up category: ' + cat, k: 'grown-up topics', src: 'auto' };
+      return { s: 'safe', r: 'no red flags', src: 'auto' };
+    }
+    if (cat && (K.block_cats || []).indexOf(cat) !== -1) return { s: 'blocked', r: 'grown-up category: ' + cat, k: 'grown-up topics', src: 'auto' };
+    return { s: 'unknown', r: 'not checked yet', k: "we couldn't check it yet", src: 'auto' };
+  }
+  function ttzKidsSearchVerdict(q) {
+    const K = ttzKidsK();
+    const txt = ttzKNorm(q);
+    const hard = ttzFindHits(txt, K.hard), soft = ttzFindHits(txt, K.soft);
+    const approved = {};
+    const tps = K.topics || [];
+    for (let i = 0; i < tps.length; i++) {
+      const tp = tps[i];
+      if (!ttzAct(tp.s, tp.exp)) continue;
+      const kind = String(tp.k).split(':')[0];
+      const val = String(tp.k).slice(kind.length + 1);
+      if (kind === 'category') continue;
+      const hit = kind === 'group' ? hard.concat(soft).some(function(h) { return String(h).split(':')[0] === val; }) : ttzTermRx(val).test(txt);
+      if (tp.s === 'blocked' && hit) return { blocked: true, r: 'Blocked by Eric (topic: ' + val + ')' };
+      if (tp.s === 'safe') approved[String(tp.k).toLowerCase()] = 1;
+    }
+    const hits = hard.concat(soft).filter(function(h) {
+      const g = String(h).split(':')[0];
+      const term = String(h).slice(g.length + 1).toLowerCase();
+      return !approved['group:' + g] && !approved['keyword:' + term];
+    });
+    if (hits.length) return { blocked: true, r: ttzHitLabel(hits[0]).r };
+    const list = K.channels || [];
+    for (let i = 0; i < list.length; i++) {
+      const n2 = ttzKNorm(list[i].n).trim();
+      if (n2.length >= 4 && txt.indexOf(' ' + n2 + ' ') !== -1 && ttzChEff(list[i]) === 'blocked') return { blocked: true, r: 'blocked channel: ' + list[i].n };
+    }
+    return { blocked: false, r: '' };
+  }
+
+  // ---- Friendly full-screen card (obsidian purple / blue, remote-friendly) ----
+  let _ttzCard = null;
+  let _ttzCardPauseTimer = null;
+  function ttzKidsCardHide() {
+    try {
+      if (_ttzCard) _ttzCard.el.style.display = 'none';
+      clearInterval(_ttzCardPauseTimer);
+      if (_ttzCard) _ttzCard.open = false;
+    } catch (e) {}
+  }
+  function ttzKidsCardVisible(mode) { return !!(_ttzCard && _ttzCard.open && (!mode || _ttzCard.mode === mode)); }
+  function ttzKidsCard(opts) {
+    try {
+      if (!_ttzCard) {
+        const el = document.createElement('div');
+        el.id = 'ttz-kids-card';
+        el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;background:linear-gradient(135deg,#14092e 0%,#2b1263 48%,#0b2a5e 100%);font-family:Roboto,Arial,sans-serif;';
+        el.innerHTML = '<div style="max-width:1180px;width:76%;background:rgba(15,10,40,0.82);border:3px solid #38bdf8;border-radius:32px;padding:56px 72px;box-shadow:0 0 80px rgba(124,58,237,0.55);text-align:center;color:#ffffff;">' +
+          '<div id="ttz-kc-icon" style="font-size:104px;line-height:1;margin-bottom:18px;">\uD83D\uDEE1\uFE0F</div>' +
+          '<div id="ttz-kc-title" style="font-size:54px;font-weight:800;letter-spacing:0.3px;margin-bottom:18px;color:#ffffff;"></div>' +
+          '<div id="ttz-kc-sub" style="font-size:31px;line-height:1.4;color:#e9e4ff;margin-bottom:26px;"></div>' +
+          '<div id="ttz-kc-chips" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-bottom:34px;"></div>' +
+          '<div id="ttz-kc-btns" style="display:flex;gap:28px;justify-content:center;"></div>' +
+          '<div style="margin-top:26px;font-size:22px;color:#a5b4fc;">Kids Mode is on \u2022 a grown-up can change this in TTZ Mobile</div></div>';
+        (document.body || document.documentElement).appendChild(el);
+        _ttzCard = { el: el, open: false, mode: '', btns: [], focus: 0, vid: '' };
+        window.addEventListener('keydown', function(ev) {
+          if (!_ttzCard || !_ttzCard.open) return;
+          const kc = ev.keyCode;
+          const isBack = kc === 10009 || kc === 27 || kc === 8 || kc === 461;
+          if (kc === 37 || kc === 39 || kc === 38 || kc === 40) {
+            const n = _ttzCard.btns.length;
+            if (n) { _ttzCard.focus = (_ttzCard.focus + (kc === 37 || kc === 38 ? n - 1 : 1)) % n; ttzKidsCardPaint(); }
+          } else if (kc === 13 || kc === 415 || kc === 10252) {
+            const b = _ttzCard.btns[_ttzCard.focus];
+            if (b && b.act) b.act();
+          } else if (isBack) {
+            const b = _ttzCard.btns[0];
+            if (b && b.act) b.act();
+          }
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        }, true);
+      }
+      const c = _ttzCard;
+      c.mode = opts.mode || 'video';
+      c.vid = opts.vid || '';
+      c.el.querySelector('#ttz-kc-icon').textContent = opts.icon || '\uD83D\uDEE1\uFE0F';
+      c.el.querySelector('#ttz-kc-title').textContent = opts.title || '';
+      c.el.querySelector('#ttz-kc-sub').textContent = opts.sub || '';
+      const chips = c.el.querySelector('#ttz-kc-chips');
+      chips.innerHTML = '';
+      (opts.chips || []).forEach(function(t) {
+        const sp = document.createElement('span');
+        sp.textContent = t;
+        sp.style.cssText = 'padding:12px 26px;border-radius:999px;background:rgba(56,189,248,0.16);border:2px solid #38bdf8;color:#ffffff;font-size:28px;font-weight:700;';
+        chips.appendChild(sp);
+      });
+      c.btns = opts.buttons || [];
+      c.focus = 0;
+      const bw = c.el.querySelector('#ttz-kc-btns');
+      bw.innerHTML = '';
+      c.btns.forEach(function(b) {
+        const be = document.createElement('div');
+        be.textContent = b.label;
+        be.style.cssText = 'min-width:240px;padding:20px 40px;border-radius:18px;font-size:32px;font-weight:800;color:#ffffff;background:#4c1d95;border:4px solid transparent;transition:transform .12s;';
+        b.el = be;
+        bw.appendChild(be);
+      });
+      ttzKidsCardPaint();
+      c.el.style.display = 'flex';
+      c.open = true;
+      clearInterval(_ttzCardPauseTimer);
+      if (c.mode !== 'search') {
+        const hold = function() { try { const v = document.querySelector('video'); if (v && !v.paused) v.pause(); } catch (e) {} };
+        hold();
+        _ttzCardPauseTimer = setInterval(hold, 300);
+      }
+    } catch (e) {}
+  }
+  function ttzKidsCardPaint() {
+    if (!_ttzCard) return;
+    _ttzCard.btns.forEach(function(b, i) {
+      if (!b.el) return;
+      const f = i === _ttzCard.focus;
+      b.el.style.background = f ? 'linear-gradient(135deg,#7c3aed,#2563eb)' : '#3b1a78';
+      b.el.style.borderColor = f ? '#7dd3fc' : 'rgba(125,211,252,0.25)';
+      b.el.style.transform = f ? 'scale(1.08)' : 'scale(1)';
+    });
+  }
+  function ttzKidsLeaveWatch(home) {
+    ttzKidsCardHide();
+    try {
+      if (home) location.hash = '#/';
+      else if ((location.hash || '').indexOf('/watch') !== -1) history.back();
+    } catch (e) {}
+  }
+  function ttzKidsShowVideoBlock(vid, verdict) {
+    ttzKidsCard({
+      mode: 'video', vid: vid,
+      title: "This video isn't available in Kids Mode",
+      sub: verdict && verdict.s === 'unknown'
+        ? "We couldn't check this video yet, so it's paused for now. Try another one!"
+        : 'It looks like it has ' + ((verdict && verdict.k) || 'a blocked topic') + '. Ask a grown-up if you think this is a mistake.',
+      chips: (ttzKidsK().suggestions || []).slice(0, 4).map(function(s) { return 'Try: ' + s; }),
+      buttons: [{ label: '\u25C0  Go Back', act: function() { ttzKidsLeaveWatch(false); } }, { label: '\u2302  Home', act: function() { ttzKidsLeaveWatch(true); } }]
+    });
+  }
+  function ttzKidsShowChecking(vid) {
+    ttzKidsCard({
+      mode: 'checking', vid: vid, icon: '\u23F3',
+      title: 'Checking this video for Kids Mode\u2026',
+      sub: 'One moment \u2014 this only takes a second.',
+      chips: [],
+      buttons: [{ label: '\u25C0  Go Back', act: function() { ttzKidsLeaveWatch(false); } }]
+    });
+  }
+  function ttzKidsShowSearchBlock(q, sv, usedSuggestion) {
+    const sugg = (ttzKidsK().suggestions || ['Minecraft', 'LEGO', 'Animals']).slice(0, 5);
+    ttzKidsCard({
+      mode: 'search',
+      title: "That search isn't available in Kids Mode",
+      sub: usedSuggestion ? ('Try one of these instead \u2014 we searched "' + usedSuggestion + '" for you.') : 'Try one of these instead:',
+      chips: sugg,
+      buttons: [{ label: 'OK', act: function() { ttzKidsCardHide(); } }]
+    });
+  }
+
+  // ---- Ask the PC to classify (via the TizenBrew relay -> PC telemetry) ----
+  const _ttzClassifyAsked = {};
+  const _ttzSyncAsked = {};
+  let _ttzBgPending = {};
+  function ttzKidsPost(events, cb) {
+    try {
+      fetch(_ttzRelayBase + '/ttz/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: events }) })
+        .then(function(r) { return r.json(); })
+        .then(function(d) { if (d && d.filter) ttzSaveFilterCache(d.filter); if (cb) cb(d); })
+        .catch(function() { if (cb) cb(null); });
+    } catch (e) { if (cb) cb(null); }
+  }
+  function ttzKidsRequestNow(vid, meta) {
+    if (!vid || _ttzSyncAsked[vid]) return;
+    _ttzSyncAsked[vid] = Date.now();
+    _ttzClassifyAsked[vid] = _ttzClassifyAsked[vid] || Date.now();
+    const m = {};
+    m[vid] = { title: meta && meta.title || '', channel: meta && meta.channel || '', channel_id: meta && meta.channel_id || '', category: meta && meta.category || '', keywords: meta && meta.keywords || [] };
+    ttzKidsPost([{ kind: 'classify', sync: true, video_ids: [vid], metas: m }], function() { setTimeout(ttzEnforceOrLogActiveWatch, 50); });
+  }
+  function ttzKidsQueueBg(vid) { if (vid && !_ttzClassifyAsked[vid]) _ttzBgPending[vid] = 1; }
+  setInterval(function() {
+    const ids = Object.keys(_ttzBgPending).slice(0, 40);
+    if (!ids.length || !(_ttzKidsFilter && _ttzKidsFilter.kids_mode)) { _ttzBgPending = {}; return; }
+    ids.forEach(function(v) { delete _ttzBgPending[v]; _ttzClassifyAsked[v] = Date.now(); });
+    ttzKidsPost([{ kind: 'classify', sync: false, video_ids: ids }]);
+  }, 5000);
+
+  // Back-compat wrapper used by older call sites: returns a reason string when blocked
+  function ttzMatchKidsBlock(title, channelName, channelId, keywordsArr) {
+    if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode) return null;
+    const v = ttzKidsVerdict({ title: title, channel: channelName, channel_id: channelId, keywords: keywordsArr });
+    return v.s === 'blocked' ? v.r : null;
+  }
+
+  function ttzTileInfo(it) {
+    const info = { vid: '', chId: '', hay: '' };
+    try {
+      info.hay = ttzHeaderText(it) || '';
+      const tr = it.tileRenderer;
+      if (tr) {
+        const os = tr.onSelectCommand || {};
+        if (os.watchEndpoint && os.watchEndpoint.videoId) info.vid = os.watchEndpoint.videoId;
+        if (os.browseEndpoint && os.browseEndpoint.browseId) info.chId = os.browseEndpoint.browseId;
+        if (!info.vid && tr.contentId && /VIDEO/i.test(String(tr.contentType || ''))) info.vid = tr.contentId;
+        try {
+          const lines = tr.metadata.tileMetadataRenderer.lines || [];
+          info.hay += ' ' + lines.map(function(l) { return ttzExtractText(l); }).join(' ');
+        } catch (e) {}
+      }
+      const lv = it.lockupViewModel;
+      if (lv && !info.vid && lv.contentId && !/^UC/.test(lv.contentId)) info.vid = lv.contentId;
+      if (lv && lv.contentId && /^UC/.test(lv.contentId)) info.chId = lv.contentId;
+      const vr = it.videoRenderer || it.gridVideoRenderer || it.compactVideoRenderer;
+      if (vr && !info.vid) info.vid = vr.videoId || '';
+    } catch (e) {}
+    return info;
+  }
 
   function ttzFilterKidsItemsInTree(rootObj) {
     if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode || !rootObj || typeof rootObj !== 'object') return 0;
+    const pol = ttzKidsK().unknown_policy || 'check';
     let removedCount = 0;
     function walkItems(node, depth) {
       if (!node || typeof node !== 'object' || depth > 14) return;
@@ -1429,16 +1718,18 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         for (let i = 0; i < node.length; ) {
           const it = node[i];
           if (it && typeof it === 'object' && (it.tileRenderer || it.lockupViewModel || it.videoRenderer || it.gridVideoRenderer || it.compactVideoRenderer)) {
-            const labelText = ttzHeaderText(it);
-            let chId = '';
-            try {
-              const tr = it.tileRenderer;
-              if (tr && tr.onSelectCommand && tr.onSelectCommand.browseEndpoint) {
-                chId = tr.onSelectCommand.browseEndpoint.browseId || '';
-              }
-            } catch (e) {}
-            const reason = ttzMatchKidsBlock(labelText, '', chId, []);
-            if (reason) {
+            const ti = ttzTileInfo(it);
+            let drop = false;
+            if (ti.vid) {
+              const v = ttzKidsVerdict({ video_id: ti.vid, title: ti.hay, channel_id: ti.chId, hay: ti.hay });
+              if (v.s === 'blocked') drop = true;
+              else if (v.s === 'unknown') { ttzKidsQueueBg(ti.vid); if (pol === 'block') drop = true; }
+            } else if (ti.chId || ti.hay) {
+              const ch = ttzFindChannel(ti.chId, '', ttzKNorm(ti.hay));
+              if (ch && ttzChEff(ch) === 'blocked') drop = true;
+              else if (!ch && ttzFindHits(ttzKNorm(ti.hay), ttzKidsK().hard).length) drop = true;
+            }
+            if (drop) {
               node.splice(i, 1);
               removedCount++;
               continue;
@@ -1540,20 +1831,46 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       const m = h.match(/[?&]v=([^&]+)/);
       const vid = m ? m[1] : '';
       if (!vid) return;
-      const meta = _ttzVideoMetaCache[vid];
-      if (!meta) return;
+      const kidsOn = Boolean(_ttzKidsFilter && _ttzKidsFilter.kids_mode);
+      if (!kidsOn) { if (ttzKidsCardVisible()) ttzKidsCardHide(); }
+      let meta = _ttzVideoMetaCache[vid];
+      if (!meta && !kidsOn) return;
+      if (!meta) { meta = { video_id: vid, title: '', channel: '', channel_id: '', category: '', keywords: [], first_seen: Date.now() }; _ttzVideoMetaCache[vid] = meta; }
 
-      const blockReason = ttzMatchKidsBlock(meta.title, meta.channel, meta.channel_id, meta.keywords);
+      let blockReason = null;
+      let kv = null;
+      if (kidsOn) {
+        kv = ttzKidsVerdict({ video_id: vid, title: meta.title, channel: meta.channel, channel_id: meta.channel_id, keywords: meta.keywords, category: meta.category });
+        if (kv.s === 'unknown') {
+          const pol = ttzKidsK().unknown_policy || 'check';
+          if (pol !== 'allow') {
+            ttzKidsRequestNow(vid, meta);
+            const waited = Date.now() - (_ttzSyncAsked[vid] || Date.now());
+            if (waited < 7000) {
+              if (!ttzKidsCardVisible('checking') || _ttzCard.vid !== vid) ttzKidsShowChecking(vid);
+              return;
+            }
+            blockReason = 'Unknown video (could not check in time)';
+          }
+        } else if (kv.s === 'blocked') {
+          blockReason = kv.r;
+        }
+        if (!blockReason && _ttzCard && _ttzCard.open && _ttzCard.vid === vid) {
+          ttzKidsCardHide();
+          try { const vEl = document.querySelector('video'); if (vEl && vEl.paused) vEl.play(); } catch (e) {}
+        }
+      }
       if (blockReason) {
         try {
           const vEl = document.querySelector('video');
           if (vEl) vEl.pause();
         } catch (e) {}
-        ttzShowKidsBanner('🛡️ Kids Mode: Blocked (' + (meta.channel || 'Restricted') + ')');
+        if (!ttzKidsCardVisible('video') || _ttzCard.vid !== vid) ttzKidsShowVideoBlock(vid, kv);
         if (_ttzLastLoggedWatchVid !== vid + ':blocked') {
           _ttzLastLoggedWatchVid = vid + ':blocked';
           ttzQueueEvent({
-            kind: 'watch',
+            kind: 'blocked',
+            block_type: 'video',
             video_id: vid,
             title: meta.title,
             channel: meta.channel,
@@ -1565,9 +1882,6 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
             reason: blockReason
           });
         }
-        setTimeout(function() {
-          if ((location.hash || '').indexOf(vid) !== -1) history.back();
-        }, 350);
         return;
       }
 
@@ -1669,14 +1983,13 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     _ttzSearchDebounce = setTimeout(function() {
       if (q.toLowerCase() === _ttzLastSearchLogged.toLowerCase()) return;
       _ttzLastSearchLogged = q;
-      const qBlockReason = ttzMatchKidsBlock(q, '', '', []);
-      if (qBlockReason) {
-        ttzShowKidsBanner('🛡️ Kids Mode: Search filtered (' + q + ')');
-      }
+      const sv = (_ttzKidsFilter && _ttzKidsFilter.kids_mode) ? ttzKidsSearchVerdict(q) : { blocked: false, r: '' };
+      const qBlockReason = sv.blocked ? sv.r : null;
       const filteredN = _ttzLastPendingFilteredCount;
       _ttzLastPendingFilteredCount = 0;
       ttzQueueEvent({
         kind: 'search',
+        block_type: qBlockReason ? 'search' : '',
         query: q,
         results_filtered: filteredN,
         blocked: Boolean(qBlockReason),
@@ -1706,6 +2019,22 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     if (m) { try { ttzRecordSearchQuery(_origParseTTZ('"' + m[1] + '"')); } catch (e) { ttzRecordSearchQuery(m[1]); } }
   }
 
+
+  // ttz41: Kids Mode search gate -> returns a rewritten body (safe suggestion) or null
+  function ttzKidsSearchGate(txt) {
+    try {
+      if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode || !txt) return null;
+      const o = _origParseTTZ(txt);
+      if (!o || !o.query) return null;
+      const sv = ttzKidsSearchVerdict(o.query);
+      if (!sv.blocked) return null;
+      const sugg = (ttzKidsK().suggestions || ['Minecraft'])[0] || 'Minecraft';
+      ttzRecordSearchQuery(o.query);
+      ttzKidsShowSearchBlock(o.query, sv, sugg);
+      o.query = sugg;
+      return JSON.stringify(o);
+    } catch (e) { return null; }
+  }
   try {
     const _origFetchTTZ = window.fetch;
     if (typeof _origFetchTTZ === 'function') {
@@ -1713,6 +2042,10 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         try {
           const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
           if (urlStr.indexOf('/youtubei/v1/search') !== -1) {
+            if (init && typeof init.body === 'string') {
+              const nb = ttzKidsSearchGate(init.body);
+              if (nb) { init = Object.assign({}, init, { body: nb }); return _origFetchTTZ.call(this, input, init); }
+            }
             if (init && init.body) ttzSearchFromBody(ttzBodyToStr(init.body));
             else if (input && typeof input.clone === 'function') input.clone().text().then(ttzSearchFromBody).catch(function() {});
           }
@@ -1729,6 +2062,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     XMLHttpRequest.prototype.send = function(body) {
       try {
         if (this.__ttzUrl && this.__ttzUrl.indexOf('/youtubei/v1/search') !== -1 && body) {
+          const nb = typeof body === 'string' ? ttzKidsSearchGate(body) : null;
+          if (nb) return _origXhrSend.call(this, nb);
           ttzSearchFromBody(ttzBodyToStr(body));
         }
       } catch (e) {}

@@ -1,3 +1,5 @@
 ttz_watch_history.jsonl
 ttz_kids_filter.json
 *.log
+ttz_kids_lists.json
+ttz_kids_lists.json.tmp
