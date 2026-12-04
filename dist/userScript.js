@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz44';
+  const VER = '1.15.2-ttz45';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -861,6 +861,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   // 2. Sneaky Ad Auto-Correction Watcher (cached <video> + throttled DOM checks for zero 4K playback stutter)
   let lastAdKillTs = 0;
   let lastSbCheck = 0;
+  let _ttzAdMuted = false;
   let _tickCount = 0;
   setInterval(() => {
     try {
@@ -872,13 +873,17 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       syncWatchMode();
       const vid2 = _cachedVid;
       if (!vid2 || vid2.readyState === 0) return;
-      if (_tickCount % 2 === 0) {
+      {
         const adEl = document.querySelector('.ad-showing, .ad-interrupting, .ytp-ad-player-overlay, ytlr-ad-overlay-renderer');
+        if (!adEl && _ttzAdMuted) {
+          _ttzAdMuted = false;
+          try { vid2.muted = false; } catch (e) {}
+        }
         if (adEl) {
           const skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, [aria-label*="Skip Ad"], [aria-label*="Skip ad"]');
           if (skipBtn && typeof skipBtn.click === 'function') skipBtn.click();
           if (isFinite(vid2.duration) && vid2.duration > 0 && vid2.currentTime < vid2.duration - 0.3) {
-            vid2.muted = true;
+            if (!vid2.muted) { vid2.muted = true; _ttzAdMuted = true; }
             vid2.currentTime = Math.max(0, vid2.duration - 0.1);
           }
           const now = Date.now();
@@ -913,8 +918,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
           if (!skipCats.includes(seg.category)) continue;
           const sStart = seg.segment[0], sEnd = seg.segment[1];
           if ((sEnd - sStart) >= 1.5 && ct >= sStart && ct < (sEnd - 0.8)) {
-            vid2.currentTime = sEnd;
-            ttzLog('sponsor_skipped', seg.category + ' ' + Math.round(sStart) + 's->' + Math.round(sEnd) + 's');
+            ttzSkipTo(vid2, sEnd, 'sponsor_skipped', seg.category + ' ' + Math.round(sStart) + 's->' + Math.round(sEnd) + 's');
             break;
           }
         }
@@ -928,8 +932,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         if (window.__ttzChapters && window.__ttzChapters.length) {
           for (const ch of window.__ttzChapters) {
             if (ch.isSponsor && ct >= ch.start && ct < (ch.end - 0.8)) {
-              vid2.currentTime = ch.end;
-              ttzLog('chapter_sponsor_skipped', ch.title + ' ' + Math.round(ch.start) + 's->' + Math.round(ch.end) + 's');
+              ttzSkipTo(vid2, ch.end, 'chapter_sponsor_skipped', ch.title + ' ' + Math.round(ch.start) + 's->' + Math.round(ch.end) + 's');
               break;
             }
           }
@@ -938,8 +941,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         if (window.__ttzTranscriptSegs && window.__ttzTranscriptSegs.length) {
           for (const ts of window.__ttzTranscriptSegs) {
             if (ct >= ts.start && ct < (ts.end - 0.8)) {
-              vid2.currentTime = ts.end;
-              ttzLog('transcript_sponsor_skipped', ts.cue + ' ' + Math.round(ts.start) + 's->' + Math.round(ts.end) + 's');
+              ttzSkipTo(vid2, ts.end, 'transcript_sponsor_skipped', ts.cue + ' ' + Math.round(ts.start) + 's->' + Math.round(ts.end) + 's');
               break;
             }
           }
@@ -1097,62 +1099,156 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
   }
   setInterval(renderTtzPlaybarMarkers, 1200);
+  // ttz45 seamless skip engine. Every TTZ skip (SponsorBlock backup watchdog,
+  // sponsor chapters, transcript-detected plugs) goes through ttzSkipTo so:
+  //  - only ONE seek happens per jump (a 2nd seek while the 1st is still
+  //    pending makes the Tizen hardware decoder flush and re-sync again),
+  //  - it is a direct <video>.currentTime set, not the player API seekTo(),
+  //    which can restart YouTube's whole media pipeline,
+  //  - it fires right at the segment start (timer armed from timeupdate)
+  //    instead of up to 1 s late from polling, while the jump target is
+  //    still inside the ~25 s read-ahead buffer,
+  //  - audio stays muted until frames are moving again, so no stutter/pop.
+  // Upstream SponsorBlock skips keep their own exact timer; we only add the
+  // quiet-until-moving audio guard to them (see the 'seeking' listener).
   let _seamlessBoundVid = null;
-  let _lastSeamlessJumpTs = 0;
-  function _seamlessJump(vid, targetEnd, kind, detail) {
-    const now = Date.now();
-    if (now - _lastSeamlessJumpTs < 1200) return;
-    _lastSeamlessJumpTs = now;
-    const wasMuted = vid.muted;
-    let restored = false;
-    const restoreAudio = () => {
-      if (restored) return;
-      restored = true;
-      try { if (!wasMuted) vid.muted = false; } catch (e) {}
-    };
+  let _ttzSkipBusyUntil = 0;
+  let _ttzSkipLast = { target: -1, ts: 0 };
+  let _ttzSkipTimer = null;
+  let _ttzSkipTimerFor = -1;
+  window.__ttzSkipStats = window.__ttzSkipStats || [];
+  function _ttzNow() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  function ttzBufferedAt(vid, t) {
     try {
-      vid.muted = true;
-      vid.addEventListener('seeked', restoreAudio, { once: true });
-      const mp = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
-      if (mp && typeof mp.seekTo === 'function') {
-        mp.seekTo(targetEnd, true);
-      } else {
-        vid.currentTime = targetEnd;
+      const b = vid.buffered;
+      for (let i = 0; i < b.length; i++) {
+        if (t >= b.start(i) - 0.05 && t <= b.end(i) - 0.3) return true;
       }
-    } catch (e) {
-      try { vid.currentTime = targetEnd; } catch (e2) {}
+    } catch (e) {}
+    return false;
+  }
+  function ttzQuietUntilMoving(vid, target, kind, buffered) {
+    const t0 = _ttzNow();
+    let done = false;
+    let weMuted = false;
+    let safety = null;
+    const finish = (how) => {
+      if (done) return;
+      done = true;
+      try { vid.removeEventListener('timeupdate', onTu); } catch (e) {}
+      if (safety) clearTimeout(safety);
+      if (weMuted) { try { vid.muted = false; } catch (e) {} }
+      try {
+        const st = window.__ttzSkipStats;
+        st.push({ kind, ms: Math.round(_ttzNow() - t0), buffered, how, at: Date.now() });
+        if (st.length > 30) st.splice(0, st.length - 30);
+      } catch (e) {}
+    };
+    const onTu = () => {
+      if (!vid.seeking && !vid.paused && vid.currentTime > target + 0.04) finish('moving');
+    };
+    if (!vid.muted) {
+      try { vid.muted = true; weMuted = true; } catch (e) {}
     }
-    setTimeout(restoreAudio, 550);
-    ttzLog(kind, detail);
+    vid.addEventListener('timeupdate', onTu);
+    safety = setTimeout(() => finish('timeout'), 3500);
+  }
+  function ttzSkipTo(vid, target, kind, detail) {
+    try {
+      if (!vid || !isFinite(target)) return false;
+      const now = Date.now();
+      if (vid.seeking || now < _ttzSkipBusyUntil) return false;
+      if (isFinite(vid.duration) && vid.duration > 0 && vid.duration - target < 1) target = Math.max(0, vid.duration - 1);
+      if (target <= vid.currentTime + 0.25) return false;
+      if (Math.abs(target - _ttzSkipLast.target) < 0.75 && now - _ttzSkipLast.ts < 5000) return false;
+      _ttzSkipBusyUntil = now + 1500;
+      _ttzSkipLast = { target, ts: now };
+      const buffered = ttzBufferedAt(vid, target);
+      ttzQuietUntilMoving(vid, target, kind, buffered);
+      vid.currentTime = target;
+      ttzLog(kind, (detail || '') + (buffered ? ' [buffered]' : ' [rebuffer]'));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  window.__ttzSkipTo = ttzSkipTo;
+  function _ttzSkipSegs() {
+    const out = [];
+    const tSegs = window.__ttzTranscriptSegs;
+    if (tSegs && tSegs.length) {
+      for (const ts of tSegs) {
+        if (ts && isFinite(ts.start) && isFinite(ts.end)) out.push({ s: ts.start, e: ts.end, kind: 'transcript_sponsor_skipped', d: ts.cue + ' ' + Math.round(ts.start) + 's->' + Math.round(ts.end) + 's' });
+      }
+    }
+    const chs = window.__ttzChapters;
+    if (chs && chs.length) {
+      for (const ch of chs) {
+        if (ch && ch.isSponsor && isFinite(ch.start) && isFinite(ch.end)) out.push({ s: ch.start, e: ch.end, kind: 'chapter_sponsor_skipped', d: ch.title + ' ' + Math.round(ch.start) + 's->' + Math.round(ch.end) + 's' });
+      }
+    }
+    return out;
+  }
+  function _ttzClearSkipTimer() {
+    if (_ttzSkipTimer) { clearTimeout(_ttzSkipTimer); _ttzSkipTimer = null; }
+    _ttzSkipTimerFor = -1;
   }
   function bindSeamlessSkipper() {
     try {
       const vid = document.querySelector('video');
       if (!vid || _seamlessBoundVid === vid) return;
       _seamlessBoundVid = vid;
+      _ttzClearSkipTimer();
+      vid.addEventListener('pause', _ttzClearSkipTimer);
       vid.addEventListener('timeupdate', () => {
-        if (vid.paused || !isFinite(vid.duration) || vid.duration <= 60) return;
+        if (vid.paused || vid.seeking || !isFinite(vid.duration) || vid.duration <= 60) return;
         const ct = vid.currentTime;
-        const tSegs = window.__ttzTranscriptSegs;
-        if (tSegs && tSegs.length) {
-          for (let i = 0; i < tSegs.length; i++) {
-            const ts = tSegs[i];
-            if (ct >= ts.start && ct < (ts.end - 0.5)) {
-              _seamlessJump(vid, ts.end, 'transcript_sponsor_skipped', ts.cue + ' ' + Math.round(ts.start) + 's->' + Math.round(ts.end) + 's');
-              return;
-            }
+        const segs = _ttzSkipSegs();
+        let next = null;
+        for (const g of segs) {
+          if (ct >= g.s && ct < (g.e - 0.5)) {
+            _ttzClearSkipTimer();
+            ttzSkipTo(vid, g.e, g.kind, g.d);
+            return;
           }
+          if (g.s > ct && (!next || g.s < next.s)) next = g;
         }
-        const chs = window.__ttzChapters;
-        if (chs && chs.length) {
-          for (let i = 0; i < chs.length; i++) {
-            const ch = chs[i];
-            if (ch.isSponsor && ct >= ch.start && ct < (ch.end - 0.5)) {
-              _seamlessJump(vid, ch.end, 'chapter_sponsor_skipped', ch.title + ' ' + Math.round(ch.start) + 's->' + Math.round(ch.end) + 's');
-              return;
-            }
-          }
+        // Arm a precise timer when the next segment starts within 1.5 s
+        // (timeupdate only ticks every ~250 ms on the TV).
+        if (next && (next.s - ct) <= 1.5) {
+          if (_ttzSkipTimerFor === next.s) return;
+          _ttzClearSkipTimer();
+          _ttzSkipTimerFor = next.s;
+          const rate = vid.playbackRate > 0 ? vid.playbackRate : 1;
+          const wait = Math.max(0, ((next.s - ct) / rate) * 1000 - 30);
+          const g = next;
+          _ttzSkipTimer = setTimeout(() => {
+            _ttzSkipTimer = null;
+            _ttzSkipTimerFor = -1;
+            try {
+              if (vid.paused || vid.seeking) return;
+              const now = vid.currentTime;
+              if (now >= g.s - 0.2 && now < g.e - 0.5) ttzSkipTo(vid, g.e, g.kind, g.d);
+            } catch (e) {}
+          }, wait);
+        } else if (_ttzSkipTimer && (!next || next.s !== _ttzSkipTimerFor)) {
+          _ttzClearSkipTimer();
         }
+      });
+      // Upstream SponsorBlock seeks the <video> itself at the exact segment
+      // start. Spot those jumps and keep audio quiet until frames move.
+      vid.addEventListener('seeking', () => {
+        try {
+          if (Date.now() < _ttzSkipBusyUntil) return;
+          const sb = window.sponsorblock;
+          if (!sb || !Array.isArray(sb.segments)) return;
+          const t = vid.currentTime;
+          const hit = sb.segments.some(x => x && Array.isArray(x.segment) && (Math.abs(t - x.segment[1]) < 0.06 || Math.abs(t - (x.segment[1] - 1)) < 0.06));
+          if (!hit) return;
+          _ttzSkipBusyUntil = Date.now() + 1500;
+          _ttzSkipLast = { target: t, ts: Date.now() };
+          ttzQuietUntilMoving(vid, t, 'sb_upstream', ttzBufferedAt(vid, t));
+        } catch (e) {}
       });
     } catch (e) {}
   }
@@ -1272,6 +1368,21 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
   // Capture YouTube Video Chapters + Background Caption Track URL from JSON.parse
   const _origParseTTZ = JSON.parse;
+  // ttz45: no ad = nothing to skip. Upstream only clears top-level ad keys;
+  // also clear them when the player response rides inside another response.
+  function ttzStripAds(o) {
+    try {
+      if (!o || typeof o !== 'object') return;
+      const hosts = [o, o.playerResponse, o.response && o.response.playerResponse].filter(h => h && typeof h === 'object' && (h.adPlacements || h.playerAds || h.adSlots));
+      if (!hosts.length) return;
+      try { const c = _origParseTTZ(localStorage.getItem('ytaf-configuration') || '{}'); if (c.enableAdBlock === false) return; } catch (e) {}
+      for (const h of hosts) {
+        if (Array.isArray(h.adPlacements) && h.adPlacements.length) h.adPlacements = [];
+        if (h.playerAds) h.playerAds = false;
+        if (Array.isArray(h.adSlots) && h.adSlots.length) h.adSlots = [];
+      }
+    } catch (e) {}
+  }
   const _sponsorChRe = /\b(sponsor|sponsored|ad\s*read|paid\s*promo|promotion|nordvpn|surfshark|expressvpn|incogni|aura|ground\s*news|betterhelp|factor|squarespace|audible|brilliant|manscaped|raycon|ridge|raid\s*shadow|shopify|skillshare|hellofresh|athletic\s*greens|ag1)\b/i;
   let _ttzParseBusy = false;
   JSON.parse = function() {
@@ -1279,6 +1390,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     if (_ttzParseBusy) return res;
     _ttzParseBusy = true;
     try {
+      ttzStripAds(res);
       ttzFilterStreamingData(res);
       const primeN = ttzFilterPrimetime(res);
       if (primeN) ttzLog('primetime_filtered', primeN + ' Primetime Channels shelf/guide item(s) removed');
@@ -1317,7 +1429,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
         if (chList.length) window.__ttzChapters = chList;
       }
-      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz44)
+      // 3. TTZ Watch Tracker & Kids Mode Search/Browse Filter (v1.15.2-ttz45)
       ttzInspectParsedPayload(res);
     } catch (e) {}
     _ttzParseBusy = false;
