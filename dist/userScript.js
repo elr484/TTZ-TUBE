@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz46';
+  const VER = '1.15.2-ttz47';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1451,11 +1451,30 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   } catch (e) {}
   window.__ttzGetKidsFilter = function() { return _ttzKidsFilter; };
 
+  let _ttzLastFilterSig = '';
   function ttzSaveFilterCache(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     _ttzKidsFilter = cfg;
     try { if (cfg.kids && cfg.kids.server_now) _ttzSkew = cfg.kids.server_now * 1000 - Date.now(); } catch (e) {}
-    try { localStorage.setItem('ttz_kids_filter_cache', JSON.stringify(cfg)); } catch (e) {}
+    try {
+      const kd = cfg.kids || {};
+      const ov = kd.overrides || {};
+      const sig = [
+        cfg.kids_mode ? 1 : 0,
+        cfg.updated_at || '',
+        (cfg.blocked_channels || []).length,
+        (cfg.approved_channels || []).length,
+        (cfg.blocked_keywords || []).length,
+        Object.keys(kd.channels || {}).length,
+        Object.keys(ov.channel || {}).length,
+        Object.keys(ov.video || {}).length,
+        Object.keys(ov.topic || {}).length,
+        kd.updated_at || ''
+      ].join('|');
+      if (sig === _ttzLastFilterSig) return;
+      _ttzLastFilterSig = sig;
+      localStorage.setItem('ttz_kids_filter_cache', JSON.stringify(cfg));
+    } catch (e) {}
     try { setTimeout(ttzSweepRendered, 30); } catch (e) {}
   }
 
