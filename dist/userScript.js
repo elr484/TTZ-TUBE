@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz47';
+  const VER = '1.15.2-ttz48';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1966,12 +1966,54 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ttzKidsCardPlain(opts);
     }
   }
+  function ttzFireTvBackKey() {
+    try {
+      ['keydown', 'keyup'].forEach(function(type) {
+        const ev = new KeyboardEvent(type, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true });
+        try { Object.defineProperty(ev, 'keyCode', { get: function() { return 27; } }); } catch (e) {}
+        try { Object.defineProperty(ev, 'which', { get: function() { return 27; } }); } catch (e) {}
+        (document.activeElement || document.body || window).dispatchEvent(ev);
+      });
+    } catch (e) {}
+  }
   function ttzKidsLeaveWatch(home) {
+    window.__ttzLeavingWatchUntil = Date.now() + 1800;
     ttzKidsCardHide();
     try {
-      if (home) location.hash = '#/';
-      else history.back();
+      // Remove pure-black watch class immediately so TV background is visible
+      document.documentElement.classList.remove('ttz-watching');
     } catch (e) {}
+    if (home) {
+      ttzFireTvBackKey();
+      setTimeout(function() {
+        try {
+          if ((location.hash || '').indexOf('/watch') !== -1) {
+            location.hash = '#/';
+            location.reload();
+          } else {
+            location.hash = '#/';
+          }
+        } catch (e) {}
+      }, 320);
+      return;
+    }
+    // Go Back: fire native YouTube TV Escape/Back key so Cobalt router closes /watch cleanly!
+    ttzFireTvBackKey();
+    setTimeout(function() {
+      try {
+        if ((location.hash || '').indexOf('/watch') !== -1) {
+          history.back();
+        }
+      } catch (e) {}
+    }, 380);
+    setTimeout(function() {
+      try {
+        if ((location.hash || '').indexOf('/watch') !== -1) {
+          location.hash = '#/';
+          location.reload();
+        }
+      } catch (e) {}
+    }, 950);
   }
   function ttzKidsSuggestChips(prefix) {
     return (ttzKidsK().suggestions || []).slice(0, 4).map(function(s) { return (prefix || '') + s; });
@@ -2487,6 +2529,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 
   function ttzEnforceOrLogActiveWatch() {
     try {
+      if (window.__ttzLeavingWatchUntil && Date.now() < window.__ttzLeavingWatchUntil) return;
       const h = location.hash || '';
       const isShort = /\/(?:shorts|reel)[\/?]/.test(h);
       if (h.indexOf('/watch') === -1 && !isShort) { ttzKidsChannelPageGate(h); return; }
