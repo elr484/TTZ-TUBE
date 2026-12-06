@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz48';
+  const VER = '1.15.2-ttz49';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1460,7 +1460,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       const kd = cfg.kids || {};
       const ov = kd.overrides || {};
       const sig = [
-        cfg.kids_mode ? 1 : 0,
+        cfg.kids_mode ? 1 : 0, cfg.keyword_filter_mode !== false ? 1 : 0,
         cfg.updated_at || '',
         (cfg.blocked_channels || []).length,
         (cfg.approved_channels || []).length,
@@ -2692,7 +2692,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     _ttzSearchDebounce = setTimeout(function() {
       if (q.toLowerCase() === _ttzLastSearchLogged.toLowerCase()) return;
       _ttzLastSearchLogged = q;
-      const sv = (_ttzKidsFilter && _ttzKidsFilter.kids_mode) ? ttzKidsSearchVerdict(q) : { blocked: false, r: '' };
+      const kwActive = Boolean(_ttzKidsFilter && (_ttzKidsFilter.kids_mode || _ttzKidsFilter.keyword_filter_mode !== false));
+      const sv = kwActive ? ttzKidsSearchVerdict(q) : { blocked: false, r: '' };
       const qBlockReason = sv.blocked ? sv.r : null;
       const filteredN = _ttzLastPendingFilteredCount;
       _ttzLastPendingFilteredCount = 0;
@@ -2732,7 +2733,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   // ttz41: Kids Mode search gate -> returns a rewritten body (safe suggestion) or null
   function ttzKidsSearchGate(txt) {
     try {
-      if (!_ttzKidsFilter || !_ttzKidsFilter.kids_mode || !txt) return null;
+      if (!_ttzKidsFilter || (!_ttzKidsFilter.kids_mode && _ttzKidsFilter.keyword_filter_mode === false) || !txt) return null;
       const o = _origParseTTZ(txt);
       if (!o || !o.query) return null;
       const sv = ttzKidsSearchVerdict(o.query);
