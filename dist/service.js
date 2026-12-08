@@ -50472,38 +50472,13 @@ setInterval(function () {
     }
   });
 }, 5000);
-/* TTZ_LOCAL_TELEMETRY_PROXY_V2 */
+/* TTZ_LOCAL_TELEMETRY_PROXY_V1 */
 var _ttzPcHost = '192.168.50.2';
 var _ttzPcPort = 5000;
-var _ttzHttpServer = null;
-
-// Prevent any transient proxy/socket error from crashing & respawning the TizenBrew background service
-try {
-  process.on('uncaughtException', function (err) {
-    try { console.error('[TTZ service] caught:', err && err.message ? err.message : err); } catch (e) {}
-  });
-} catch (e) {}
-
-function _ttzSafeJson(res, obj) {
-  try {
-    if (!res.headersSent) res.status(200).json(obj);
-  } catch (e) {}
-}
 
 app.get('/ttz/filter', function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
-  var done = false;
-  function finish(rawStr, fallbackObj) {
-    if (done) return;
-    done = true;
-    try {
-      if (!res.headersSent) {
-        if (rawStr) res.status(200).type('application/json').send(rawStr);
-        else res.status(200).json(fallbackObj || { ok: false });
-      }
-    } catch (e) {}
-  }
   try {
     var pcReq = require$$7$1.request({
       hostname: _ttzPcHost,
@@ -50514,13 +50489,15 @@ app.get('/ttz/filter', function (req, res) {
     }, function (pcRes) {
       var chunks = '';
       pcRes.on('data', function (c) { chunks += c; });
-      pcRes.on('end', function () { finish(chunks || '{"ok":false}'); });
+      pcRes.on('end', function () {
+        res.status(200).type('application/json').send(chunks || '{"ok":false}');
+      });
     });
-    pcReq.on('timeout', function () { finish(null, { ok: false, offline: true }); try { pcReq.destroy(); } catch (e) {} });
-    pcReq.on('error', function () { finish(null, { ok: false, offline: true }); });
+    pcReq.on('timeout', function () { pcReq.destroy(); res.status(200).json({ ok: false, offline: true }); });
+    pcReq.on('error', function () { res.status(200).json({ ok: false, offline: true }); });
     pcReq.end();
   } catch (e) {
-    finish(null, { ok: false });
+    res.status(200).json({ ok: false });
   }
 });
 
@@ -50532,17 +50509,6 @@ app.post('/ttz/telemetry', function (req, res) {
     if (rawBody.length < 250000) rawBody += chunk;
   });
   req.on('end', function () {
-    var done = false;
-    function finish(rawStr, fallbackObj) {
-      if (done) return;
-      done = true;
-      try {
-        if (!res.headersSent) {
-          if (rawStr) res.status(200).type('application/json').send(rawStr);
-          else res.status(200).json(fallbackObj || { ok: false });
-        }
-      } catch (e) {}
-    }
     try {
       var bodyBuf = Buffer.from(rawBody || '{}', 'utf8');
       var pcReq = require$$7$1.request({
@@ -50558,28 +50524,22 @@ app.post('/ttz/telemetry', function (req, res) {
       }, function (pcRes) {
         var out = '';
         pcRes.on('data', function (c) { out += c; });
-        pcRes.on('end', function () { finish(out || '{"ok":true}'); });
+        pcRes.on('end', function () {
+          res.status(200).type('application/json').send(out || '{"ok":true}');
+        });
       });
-      pcReq.on('timeout', function () { finish(null, { ok: false, queued: true }); try { pcReq.destroy(); } catch (e) {} });
-      pcReq.on('error', function () { finish(null, { ok: false, queued: true }); });
+      pcReq.on('timeout', function () { pcReq.destroy(); res.status(200).json({ ok: false, queued: true }); });
+      pcReq.on('error', function () { res.status(200).json({ ok: false, queued: true }); });
       pcReq.write(bodyBuf);
       pcReq.end();
     } catch (e) {
-      finish(null, { ok: false });
+      res.status(200).json({ ok: false });
     }
   });
 });
 
-_ttzHttpServer = app.listen(PORT, function () {
-  try { dialServer.start(); } catch (e) {}
-});
-_ttzHttpServer.on('error', function (err) {
-  if (err && err.code === 'EADDRINUSE') {
-    setTimeout(function () {
-      try { _ttzHttpServer.close(); } catch (e) {}
-      try { _ttzHttpServer.listen(PORT); } catch (e) {}
-    }, 1500);
-  }
+app.listen(PORT, function () {
+  dialServer.start();
 });
 
 module.exports = service;
