@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.16.3';
+  const VER = '1.16.4';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -150,9 +150,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-toggle-button-renderer.zylon-focus ytlr-button,
       ytlr-tv-secondary-nav-item-renderer.zylon-focus ytlr-button,
       ytlr-chip-cloud-chip-renderer.zylon-focus {
-        outline: 3px solid #00f0ff !important;
-        outline-offset: 1px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.72) !important;
+        outline: none !important;
+        box-shadow: inset 0 0 0 3px #00f0ff, inset 0 0 14px rgba(0, 240, 255, 0.52) !important;
         border-radius: 14px !important;
       }
       /* ---- ttz30: focused sidebar guide entries keep crisp white text/icons
@@ -168,19 +167,6 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-guide-entry-renderer.zylon-focus path {
         color: #ffffff !important;
         fill: #ffffff !important;
-      }
-      /* v1.16.3: Single crisp inset cyan focus pill (no double inner box on Home, no clipped top on Subscriptions All) */
-      ytlr-guide-entry-renderer.zylon-focus,
-      ytlr-pivot-bar-item-renderer.zylon-focus,
-      ytlr-entity-page-menu-item-renderer.zylon-focus {
-        outline: none !important;
-        box-shadow: inset 0 0 0 2.5px #00f0ff, inset 0 0 12px rgba(0, 240, 255, 0.42) !important;
-        border-radius: 12px !important;
-      }
-      ytlr-guide-entry-renderer.zylon-focus ytlr-button,
-      ytlr-guide-entry-renderer.zylon-focus .zylon-focus {
-        outline: none !important;
-        box-shadow: none !important;
       }
       /* ---- ttz26: high-contrast cyan player transport / HUD ---- */
       /* YouTube TV hashes class names, so target stable tags + idomkeys.
