@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.15.2-ttz50';
+  const VER = '1.15.2-ttz51';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1455,6 +1455,15 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   function ttzSaveFilterCache(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     _ttzKidsFilter = cfg;
+      // ttz51: Remote reload trigger from TTZ Command 'Force Close & Reopen'
+      if (cfg && cfg.reload_nonce) {
+        if (window._ttzReloadNonce && window._ttzReloadNonce !== cfg.reload_nonce) {
+          window._ttzReloadNonce = cfg.reload_nonce;
+          try { location.reload(); } catch (e) {}
+          return;
+        }
+        window._ttzReloadNonce = cfg.reload_nonce;
+      }
     try { if (cfg.kids && cfg.kids.server_now) _ttzSkew = cfg.kids.server_now * 1000 - Date.now(); } catch (e) {}
     try {
       const kd = cfg.kids || {};
