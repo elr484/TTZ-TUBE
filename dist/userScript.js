@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.16.0';
+  const VER = '1.16.1';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -168,6 +168,15 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-guide-entry-renderer.zylon-focus path {
         color: #ffffff !important;
         fill: #ffffff !important;
+      }
+      /* v1.16.1: Keep sidebar/subscriptions focus border inset so overflow:hidden never clips it */
+      ytlr-guide-entry-renderer.zylon-focus,
+      ytlr-pivot-bar-item-renderer.zylon-focus,
+      ytlr-entity-page-menu-item-renderer.zylon-focus {
+        outline: 2.5px solid #00f0ff !important;
+        outline-offset: -3px !important;
+        box-shadow: inset 0 0 14px rgba(0, 240, 255, 0.48) !important;
+        border-radius: 12px !important;
       }
       /* ---- ttz26: high-contrast cyan player transport / HUD ---- */
       /* YouTube TV hashes class names, so target stable tags + idomkeys.
