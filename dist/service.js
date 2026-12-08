@@ -50472,13 +50472,38 @@ setInterval(function () {
     }
   });
 }, 5000);
-/* TTZ_LOCAL_TELEMETRY_PROXY_V1 */
+/* TTZ_LOCAL_TELEMETRY_PROXY_V2 */
 var _ttzPcHost = '192.168.50.2';
 var _ttzPcPort = 5000;
+var _ttzHttpServer = null;
+
+// Prevent any transient proxy/socket error from crashing & respawning the TizenBrew background service
+try {
+  process.on('uncaughtException', function (err) {
+    try { console.error('[TTZ service] caught:', err && err.message ? err.message : err); } catch (e) {}
+  });
+} catch (e) {}
+
+function _ttzSafeJson(res, obj) {
+  try {
+    if (!res.headersSent) res.status(200).json(obj);
+  } catch (e) {}
+}
 
 app.get('/ttz/filter', function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
+  var done = false;
+  function finish(rawStr, fallbackObj) {
+    if (done) return;
+    done = true;
+    try {
+      if (!res.headersSent) {
+        if (rawStr) res.status(200).type('application/json').send(rawStr);
+        else res.status(200).json(fallbackObj || { ok: false });
+      }
+    } catch (e) {}
+  }
   try {
     var pcReq = require$$7$1.request({
       hostname: _ttzPcHost,
@@ -50489,15 +50514,13 @@ app.get('/ttz/filter', function (req, res) {
     }, function (pcRes) {
       var chunks = '';
       pcRes.on('data', function (c) { chunks += c; });
-      pcRes.on('end', function () {
-        res.status(200).type('application/json').send(chunks || '{"ok":false}');
-      });
+      pcRes.on('end', function () { finish(chunks || '{"ok":false}'); });
     });
-    pcReq.on('timeout', function () { pcReq.destroy(); res.status(200).json({ ok: false, offline: true }); });
-    pcReq.on('error', function () { res.status(200).json({ ok: false, offline: true }); });
+    pcReq.on('timeout', function () { finish(null, { ok: false, offline: true }); try { pcReq.destroy(); } catch (e) {} });
+    pcReq.on('error', function () { finish(null, { ok: false, offline: true }); });
     pcReq.end();
   } catch (e) {
-    res.status(200).json({ ok: false });
+    finish(null, { ok: false });
   }
 });
 
@@ -50509,6 +50532,17 @@ app.post('/ttz/telemetry', function (req, res) {
     if (rawBody.length < 250000) rawBody += chunk;
   });
   req.on('end', function () {
+    var done = false;
+    function finish(rawStr, fallbackObj) {
+      if (done) return;
+      done = true;
+      try {
+        if (!res.headersSent) {
+          if (rawStr) res.status(200).type('application/json').send(rawStr);
+          else res.status(200).json(fallbackObj || { ok: false });
+        }
+      } catch (e) {}
+    }
     try {
       var bodyBuf = Buffer.from(rawBody || '{}', 'utf8');
       var pcReq = require$$7$1.request({
@@ -50524,22 +50558,53 @@ app.post('/ttz/telemetry', function (req, res) {
       }, function (pcRes) {
         var out = '';
         pcRes.on('data', function (c) { out += c; });
-        pcRes.on('end', function () {
-          res.status(200).type('application/json').send(out || '{"ok":true}');
-        });
+        pcRes.on('end', function () { finish(out || '{"ok":true}'); });
       });
-      pcReq.on('timeout', function () { pcReq.destroy(); res.status(200).json({ ok: false, queued: true }); });
-      pcReq.on('error', function () { res.status(200).json({ ok: false, queued: true }); });
+      pcReq.on('timeout', function () { finish(null, { ok: false, queued: true }); try { pcReq.destroy(); } catch (e) {} });
+      pcReq.on('error', function () { finish(null, { ok: false, queued: true }); });
       pcReq.write(bodyBuf);
       pcReq.end();
     } catch (e) {
-      res.status(200).json({ ok: false });
+      finish(null, { ok: false });
     }
   });
 });
 
-app.listen(PORT, function () {
-  dialServer.start();
+// Native Tizen cold-kill & service shutdown hook for TTZ Command Mobile Restart Button
+app.post('/ttz/restart', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  _ttzSafeJson(res, { ok: true, action: 'killing_tizenbrew_and_service' });
+  setTimeout(function () {
+    try {
+      tizen.application.getAppsContext(function (appsContext) {
+        try {
+          var tbPkg = tizen.application.getAppInfo().packageId;
+          var targetId = tbPkg + '.' + (commonjsGlobal.isTizenTube ? 'TizenTubeStandalone' : 'TizenBrewStandalone');
+          var found = appsContext.find(function (a) { return a.appId === targetId; });
+          if (found && found.id) {
+            tizen.application.kill(found.id, function () {}, function () {});
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
+    setTimeout(function () {
+      try { if (_ttzHttpServer) _ttzHttpServer.close(); } catch (e) {}
+      try { process.exit(0); } catch (e) {}
+    }, 350);
+  }, 80);
+});
+
+_ttzHttpServer = app.listen(PORT, function () {
+  try { dialServer.start(); } catch (e) {}
+});
+_ttzHttpServer.on('error', function (err) {
+  // If an old service instance is still releasing PORT 8085, retry cleanly after 1.5s instead of crashing/looping!
+  if (err && err.code === 'EADDRINUSE') {
+    setTimeout(function () {
+      try { _ttzHttpServer.close(); } catch (e) {}
+      try { _ttzHttpServer.listen(PORT); } catch (e) {}
+    }, 1500);
+  }
 });
 
 module.exports = service;

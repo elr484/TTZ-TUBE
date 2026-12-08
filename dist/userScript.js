@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.16.4';
+  const VER = '1.16.5';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1454,9 +1454,9 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   function ttzSaveFilterCache(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     _ttzKidsFilter = cfg;
-      // ttz51: Remote reload trigger from TTZ Command 'Force Close & Reopen'
-      if (cfg && cfg.reload_nonce) {
-        if (window._ttzReloadNonce && window._ttzReloadNonce !== cfg.reload_nonce) {
+      // v1.16.5: Only reload when mobile Restart explicitly issues a strictly newer timestamp nonce (>30s after boot)
+      if (cfg && typeof cfg.reload_nonce === 'number' && cfg.reload_nonce > 0) {
+        if (typeof window._ttzReloadNonce === 'number' && cfg.reload_nonce > window._ttzReloadNonce && (performance.now() > 25000)) {
           window._ttzReloadNonce = cfg.reload_nonce;
           try { location.reload(); } catch (e) {}
           return;
