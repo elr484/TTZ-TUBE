@@ -2431,6 +2431,26 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
         if (hid) ttzLog('blocked_tiles_hidden', hid + ' on-screen tile(s) hidden right after a block');
       }
+      // ttz50: Hide past-search / search-suggestion rows containing blocked or adult words on the TV Search screen
+      const kwOn = Boolean(_ttzKidsFilter && (_ttzKidsFilter.kids_mode || _ttzKidsFilter.keyword_filter_mode !== false));
+      if (kwOn && h.indexOf('/search') !== -1 && typeof ttzKidsSearchVerdict === 'function') {
+        const sugNodes = document.querySelectorAll('ytlr-search-suggestion-renderer, ytlr-search-suggestions-section-renderer ytlr-button-renderer, ytlr-chip-cloud-chip-renderer, [role="option"]');
+        let sHid = 0;
+        for (let j = 0; j < sugNodes.length; j++) {
+          const el = sugNodes[j];
+          if (el.hasAttribute('data-ttz-kw-hidden')) continue;
+          const txt = (el.textContent || '').trim();
+          if (!txt || txt.length > 140) continue;
+          const sv = ttzKidsSearchVerdict(txt);
+          if (sv && sv.blocked) {
+            el.setAttribute('data-ttz-kw-hidden', '1');
+            el.setAttribute('hybridnavfocusable', 'false');
+            el.style.setProperty('display', 'none', 'important');
+            sHid++;
+          }
+        }
+        if (sHid) ttzLog('search_suggestions_hidden', sHid + ' blocked search suggestion(s) hidden from TV screen');
+      }
     } catch (e) {}
     _ttzSweepBusy = false;
   }
