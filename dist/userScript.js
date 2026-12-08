@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.16.5';
+  const VER = '1.16.6';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -223,9 +223,8 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-toggle-button-renderer.zylon-focus yt-button-container,
       ytlr-video-owner-renderer.zylon-focus yt-button-container,
       ytlr-pivot.zylon-focus {
-        outline: 3px solid #00f0ff !important;
-        outline-offset: 3px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+        outline: none !important;
+        box-shadow: inset 0 0 0 2.5px #00f0ff, inset 0 0 14px rgba(0, 240, 255, 0.52) !important;
         background-color: #15082e !important;
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #00f0ff !important;
@@ -350,9 +349,17 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         background-color: #15082e !important;
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #ffffff !important;
-        outline: 3px solid #00f0ff !important;
-        outline-offset: 2px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+        outline: none !important;
+        box-shadow: inset 0 0 0 2.5px #00f0ff, inset 0 0 14px rgba(0, 240, 255, 0.52) !important;
+        border-radius: 12px !important;
+      }
+      /* Prevent double nested cyan pill when outer ytlr-button wraps an inner .lu66D / yt-button-container */
+      html body.app-quality-root ytlr-guide-entry-renderer.zylon-focus ytlr-button .lu66D,
+      html body.app-quality-root ytlr-tv-secondary-nav-item-renderer.zylon-focus ytlr-button .lu66D,
+      html body.app-quality-root ytlr-button-renderer.zylon-focus ytlr-button yt-button-container,
+      html body.app-quality-root ytlr-toggle-button-renderer.zylon-focus ytlr-button yt-button-container {
+        box-shadow: none !important;
+        outline: none !important;
       }
       html body.app-quality-root yt-button-container.lu66D yt-formatted-string,
       html body.app-quality-root yt-button-container.lu66D yt-icon,
