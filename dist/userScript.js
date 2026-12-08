@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.16.8';
+  const VER = '1.16.9';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1457,6 +1457,11 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   } catch (e) {}
   window.__ttzGetKidsFilter = function() { return _ttzKidsFilter; };
 
+  function ttzHashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
   let _ttzLastFilterSig = '';
   function ttzSaveFilterCache(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
@@ -1473,18 +1478,24 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     try { if (cfg.kids && cfg.kids.server_now) _ttzSkew = cfg.kids.server_now * 1000 - Date.now(); } catch (e) {}
     try {
       const kd = cfg.kids || {};
-      const ov = kd.overrides || {};
+      // v1.16.9: fingerprint the actual decisions, not just list lengths. A Block/Approve on a channel the
+      // classifier already knows (or an auto verdict flip / expiry change) keeps every count the same, which
+      // skipped the cache write and the on-screen sweep right after a block.
+      const chs = Array.isArray(kd.channels) ? kd.channels : [];
+      let chSig = '';
+      for (let i = 0; i < chs.length; i++) { const c = chs[i] || {}; chSig += (c.k || '') + ':' + (c.auto || '') + ':' + (c.eric || '') + ':' + (c.exp || '') + ';'; }
+      let vSig = '';
+      const vids = kd.videos || {};
+      for (const vk in vids) { const v = vids[vk]; if (v && v.eric) vSig += vk + ':' + v.eric + ':' + (v.exp || '') + ';'; }
+      const tSig = (kd.topics || []).map(function(t) { return (t.k || '') + ':' + (t.s || '') + ':' + (t.exp || ''); }).join(';');
       const sig = [
         cfg.kids_mode ? 1 : 0, cfg.keyword_filter_mode !== false ? 1 : 0,
-        cfg.updated_at || '',
-        (cfg.blocked_channels || []).length,
+        cfg.updated_at || '', kd.unknown_policy || '',
+        JSON.stringify(cfg.blocked_channels || []).length + ':' + (cfg.blocked_channels || []).length,
         (cfg.approved_channels || []).length,
-        (cfg.blocked_keywords || []).length,
-        Object.keys(kd.channels || {}).length,
-        Object.keys(ov.channel || {}).length,
-        Object.keys(ov.video || {}).length,
-        Object.keys(ov.topic || {}).length,
-        kd.updated_at || ''
+        (cfg.blocked_keywords || []).join(','),
+        chs.length, chSig.length, ttzHashStr(chSig), ttzHashStr(vSig), tSig,
+        Object.keys(vids).length
       ].join('|');
       if (sig === _ttzLastFilterSig) return;
       _ttzLastFilterSig = sig;

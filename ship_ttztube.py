@@ -7,7 +7,8 @@ Automatically:
 1. Bumps patch SemVer (e.g. 1.16.4 -> 1.16.5) across package.json & dist/userScript.js
 2. Verifies JS syntax via node --check
 3. Commits & pushes main to GitHub
-4. Replaces all remote/local git tags with ONLY the single new vX.Y.Z tag
+4. Adds the new vX.Y.Z tag (older tags are KEPT: a TV tile pinned to gh/elr484/TTZ-TUBE@vX.Y.Z needs its tag,
+   and jsDelivr 'latest' already resolves to the highest X.Y.Z tag, so deleting old tags is never needed)
 5. Purges jsDelivr edge cache (package.json, dist/userScript.js, dist/service.js)
 6. Verifies cdn.jsdelivr.net is live on the new version before exiting!
 """
@@ -71,16 +72,13 @@ def main():
     run(["git", "commit", "-m", f"v{new_ver}: {msg}"])
     run(["git", "push", "origin", "main"])
 
-    # 4. Keep ONLY the single latest tag on GitHub
-    old_tags = [t.strip() for t in run(["git", "tag", "-l"]).splitlines() if t.strip()]
+    # 4. Add the new tag. Never delete, move or reuse tags (pinned tiles and jsDelivr depend on them).
     new_tag = f"v{new_ver}"
-    to_del = [t for t in old_tags if t != new_tag]
-    if to_del:
-        subprocess.run(["git", "push", "origin", "--delete", *to_del], cwd=REPO_DIR, capture_output=True)
-        subprocess.run(["git", "tag", "-d", *to_del], cwd=REPO_DIR, capture_output=True)
+    if new_tag in [t.strip() for t in run(["git", "tag", "-l"]).splitlines()]:
+        raise RuntimeError(f"Tag {new_tag} already exists - pick a new version, never reuse a tag")
     run(["git", "tag", "-a", new_tag, "-m", f"v{new_ver}: {msg}"])
     run(["git", "push", "origin", new_tag])
-    print(f"[PASS] Pushed main + single tag {new_tag}")
+    print(f"[PASS] Pushed main + tag {new_tag}")
 
     # 5. Purge jsDelivr CDN cache immediately
     for sub in ("package.json", "dist/userScript.js", "dist/service.js"):
@@ -97,6 +95,11 @@ def main():
         time.sleep(1.5)
     print(f"[WARN] Purge sent; CDN currently reporting {live_ver}")
 
+
+
+# NOTE (TizenBrew): the TV's TizenBrew service caches each module's script in RAM by module NAME until the
+# service restarts.  An unpinned tile (gh/elr484/TTZ-TUBE) therefore keeps running the old build until a full
+# TV restart.  To load a new build without that, re-pin the tile to gh/elr484/TTZ-TUBE@vX.Y.Z (new name = fresh load).
 
 if __name__ == "__main__":
     main()
