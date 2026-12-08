@@ -50570,35 +50570,10 @@ app.post('/ttz/telemetry', function (req, res) {
   });
 });
 
-// Native Tizen cold-kill & service shutdown hook for TTZ Command Mobile Restart Button
-app.post('/ttz/restart', function (req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  _ttzSafeJson(res, { ok: true, action: 'killing_tizenbrew_and_service' });
-  setTimeout(function () {
-    try {
-      tizen.application.getAppsContext(function (appsContext) {
-        try {
-          var tbPkg = tizen.application.getAppInfo().packageId;
-          var targetId = tbPkg + '.' + (commonjsGlobal.isTizenTube ? 'TizenTubeStandalone' : 'TizenBrewStandalone');
-          var found = appsContext.find(function (a) { return a.appId === targetId; });
-          if (found && found.id) {
-            tizen.application.kill(found.id, function () {}, function () {});
-          }
-        } catch (e) {}
-      });
-    } catch (e) {}
-    setTimeout(function () {
-      try { if (_ttzHttpServer) _ttzHttpServer.close(); } catch (e) {}
-      try { process.exit(0); } catch (e) {}
-    }, 350);
-  }, 80);
-});
-
 _ttzHttpServer = app.listen(PORT, function () {
   try { dialServer.start(); } catch (e) {}
 });
 _ttzHttpServer.on('error', function (err) {
-  // If an old service instance is still releasing PORT 8085, retry cleanly after 1.5s instead of crashing/looping!
   if (err && err.code === 'EADDRINUSE') {
     setTimeout(function () {
       try { _ttzHttpServer.close(); } catch (e) {}
