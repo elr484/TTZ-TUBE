@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.16.9';
+  const VER = '1.16.10';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1104,7 +1104,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     } catch (e) {}
   }
-  setInterval(renderTtzPlaybarMarkers, 1200);
+  setInterval(renderTtzPlaybarMarkers, 3000);
   // ttz45 seamless skip engine. Every TTZ skip (SponsorBlock backup watchdog,
   // sponsor chapters, transcript-detected plugs) goes through ttzSkipTo so:
   //  - only ONE seek happens per jump (a 2nd seek while the 1st is still
@@ -2419,7 +2419,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }
   let _ttzSweepBusy = false;
   function ttzSweepRendered() {
-    if (_ttzSweepBusy) return;
+    if (_ttzSweepBusy || (location.hash || '').indexOf('/watch') !== -1) return;
     _ttzSweepBusy = true;
     try {
       const h = location.hash || '';
