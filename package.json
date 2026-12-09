@@ -1,7 +1,7 @@
 {
   "name": "ttz-tube",
   "appName": "TTZ-TUBE",
-  "version": "1.16.11",
+  "version": "1.17.0",
   "description": "TTZ-TUBE \u2014 Custom Smart TV streaming enhancement module with Obsidian cyan UI, SponsorBlock auto-skip, watch tracker & Kids Mode filter.",
   "packageType": "mods",
   "websiteURL": "https://youtube.com/tv?additionalDataUrl=http%3A%2F%2Flocalhost%3A8085%2Fdial%2Fapps%2FYouTube",

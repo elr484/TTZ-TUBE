@@ -37,7 +37,11 @@ def bump_patch(ver: str) -> str:
     m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", ver.strip())
     if not m:
         raise ValueError(f"Expected clean SemVer X.Y.Z, got: {ver}")
-    return f"{m.group(1)}.{m.group(2)}.{int(m.group(3)) + 1}"
+    maj, mn, pt = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    # Never produce .10/.11 (loses to .9 in lexicographical sorts!) — roll .9 -> next minor .0
+    if pt >= 9:
+        return f"{maj}.{mn + 1}.0"
+    return f"{maj}.{mn}.{pt + 1}"
 
 
 def main():
