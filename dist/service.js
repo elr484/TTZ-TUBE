@@ -50538,6 +50538,46 @@ app.post('/ttz/telemetry', function (req, res) {
   });
 });
 
+
+/* TTZ_NATIVE_RESTART_V3: Refreshes TizenBrew modulesCache live via ws://127.0.0.1:8081 (Events.GetModules=4)
+   and cold-kills ONLY the foreground TizenBrewStandalone UI via tizen.application.kill (keeps master service alive!) */
+app.post('/ttz/restart', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.status(200).json({ ok: true, action: 'refresh_modules_and_kill_ui' }); } catch (e) {}
+  setTimeout(function () {
+    // 1. Force TizenBrew master service to refresh modulesCache from jsDelivr right now!
+    try {
+      var WS = null;
+      try { WS = require('ws-new'); } catch (e1) { try { WS = require('ws-old'); } catch (e2) {} }
+      if (WS) {
+        var ws = new WS('ws://127.0.0.1:8081');
+        ws.on('open', function () {
+          try { ws.send(JSON.stringify({ type: 4, payload: true })); } catch (e) {}
+          setTimeout(function () { try { ws.close(); } catch (e) {} }, 1200);
+        });
+        ws.on('error', function () {});
+      }
+    } catch (e) {}
+    // 2. Cold-kill ONLY the foreground TizenBrewStandalone UI (never process.exit master service!)
+    setTimeout(function () {
+      try {
+        tizen.application.getAppsContext(function (appsContext) {
+          try {
+            var tbPkg = tizen.application.getAppInfo().packageId;
+            var targetId = tbPkg + '.' + (commonjsGlobal.isTizenTube ? 'TizenTubeStandalone' : 'TizenBrewStandalone');
+            for (var i = 0; i < appsContext.length; i++) {
+              if (appsContext[i] && appsContext[i].appId === targetId && appsContext[i].id) {
+                tizen.application.kill(appsContext[i].id, function () {}, function () {});
+                break;
+              }
+            }
+          } catch (e) {}
+        });
+      } catch (e) {}
+    }, 500);
+  }, 60);
+});
+
 app.listen(PORT, function () {
   dialServer.start();
 });
