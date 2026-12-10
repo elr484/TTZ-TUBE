@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.17.0';
+  const VER = '1.17.1';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -2826,4 +2826,97 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       return _origXhrSend.apply(this, arguments);
     };
   } catch (e) {}
+  // ---- v1.17.1 TTZ auto-update ------------------------------------------------------------------
+  // TizenBrew keeps each module's script in RAM by module NAME for the whole service lifetime, so an
+  // unpinned tile (gh/elr484/TTZ-TUBE) keeps running the old build until a full TV restart, and a UI
+  // kill/relaunch reuses the same cached text. When jsDelivr reports a newer tag, re-pin the tile to
+  // gh/elr484/TTZ-TUBE@v<latest> (new name = fresh download), point the running TizenBrew session at it
+  // and reload the page. Other modules (ttz-twitch etc.) are never touched. Never runs during /watch.
+  (function ttzAutoUpdate() {
+    const BASE = 'gh/elr484/TTZ-TUBE';
+    const TRY_KEY = 'ttz_au_try';
+    let busy = false;
+    function vnum(v) { const m = String(v || '').replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)$/); return m ? [+m[1], +m[2], +m[3]] : null; }
+    function newer(a, b) { const x = vnum(a), y = vnum(b); if (!x || !y) return false; for (let i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; } return false; }
+    function isOurs(n) { const s = String(n || '').toLowerCase(), b = BASE.toLowerCase(); return s === b || s.indexOf(b + '@') === 0; }
+    function wait(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
+    function idle() { const h = location.hash || ''; return h.indexOf('/watch') === -1 && !/\/(?:shorts|reel)[\/?]/.test(h); }
+    function getJson(url) { return fetch(url, { cache: 'no-store' }).then(function(r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }); }
+    function toast(msg) {
+      try {
+        const d = document.createElement('div');
+        d.textContent = msg;
+        d.style.cssText = 'position:fixed;top:40px;right:40px;z-index:2147483647;background:#15082e;color:#fff;border:3px solid #00f0ff;border-radius:14px;padding:18px 28px;font:600 26px sans-serif;';
+        (document.body || document.documentElement).appendChild(d);
+        setTimeout(function() { try { d.remove(); } catch (e) {} }, 8000);
+      } catch (e) {}
+    }
+    function repin(target) {
+      const NEW = BASE + '@v' + target;
+      return new Promise(function(resolve, reject) {
+        let ws, done = false;
+        const waiters = [];
+        const timer = setTimeout(function() { fin(new Error('timeout')); }, 45000);
+        function fin(err, val) { if (done) return; done = true; clearTimeout(timer); try { ws.close(); } catch (e) {} if (err) reject(err); else resolve(val); }
+        function send(type, payload) { ws.send(JSON.stringify({ type: type, payload: payload })); }
+        function modules(refresh) { return new Promise(function(res) { waiters.push(res); send(4, refresh); }); }
+        try { ws = new WebSocket('ws://127.0.0.1:8081'); } catch (e) { return reject(e); }
+        ws.onerror = function() { fin(new Error('TizenBrew ws error')); };
+        ws.onmessage = function(e) {
+          let j; try { j = JSON.parse(String(e.data)); } catch (x) { return; }
+          if (!j || j.type !== 4 || !waiters.length) return;
+          if (!Array.isArray(j.payload)) { setTimeout(function() { try { send(4, true); } catch (x) {} }, 600); return; }
+          waiters.shift()(j.payload);
+        };
+        ws.onopen = function() {
+          let names = [];
+          modules(false).then(function(before) {
+            names = before.map(function(m) { return m && m.fullName; });
+            if (names.indexOf(NEW) === -1) send(10, { action: 'add', module: NEW });
+            return wait(800).then(function() { return modules(true); });
+          }).then(function(after) {
+            const mdl = after.filter(function(m) { return m && m.fullName === NEW; })[0];
+            if (!mdl || mdl.packageType !== 'mods' || !mdl.mainFile || mdl.version !== target) {
+              if (names.indexOf(NEW) === -1) { try { send(10, { action: 'remove', module: NEW }); } catch (x) {} }
+              throw new Error('new module did not load: ' + (mdl ? mdl.packageType + ' ' + mdl.version : 'missing'));
+            }
+            const old = names.filter(function(n) { return isOurs(n) && n !== NEW; });
+            let p = Promise.resolve();
+            old.forEach(function(n) { p = p.then(function() { send(10, { action: 'remove', module: n }); return wait(300); }); });
+            return p.then(function() {
+              // serviceFile '' = keep the TTZ service that is already running (a 2nd copy would fight over port 8085)
+              send(5, Object.assign({}, mdl, { serviceFile: '' }));
+              return wait(1000);
+            }).then(function() { return { pinned: NEW, removed: old }; });
+          }).then(function(v) { fin(null, v); }, function(err) { fin(err); });
+        };
+      });
+    }
+    function check(reason) {
+      if (busy || !idle()) return;
+      busy = true;
+      getJson('https://data.jsdelivr.com/v1/packages/gh/elr484/TTZ-TUBE/resolved?specifier=latest').then(function(j) {
+        const latest = j && j.version;
+        if (!newer(latest, VER)) return;
+        let tr = {};
+        try { tr = JSON.parse(localStorage.getItem(TRY_KEY) || '{}') || {}; } catch (e) {}
+        if (tr.t === latest && Date.now() - (tr.ts || 0) < 2 * 3600 * 1000) return;   // tried recently; don't loop
+        return getJson('https://cdn.jsdelivr.net/' + BASE + '@v' + latest + '/package.json').then(function(p) {
+          if (!p || p.version !== latest || !idle()) return;
+          try { localStorage.setItem(TRY_KEY, JSON.stringify({ t: latest, ts: Date.now() })); } catch (e) {}
+          return repin(latest).then(function(r) {
+            try { ttzLog('auto_update', 'TTZ-TUBE ' + VER + ' -> ' + latest + ' (' + reason + '); pinned ' + r.pinned + '; removed ' + r.removed.join(', ')); } catch (e) {}
+            toast('TTZ-TUBE updating to v' + latest + '\u2026');
+            setTimeout(function() { try { location.reload(); } catch (e) {} }, 2500);
+          });
+        });
+      }).catch(function(e) {
+        try { ttzLog('auto_update_error', String((e && e.message) || e).slice(0, 160)); } catch (x) {}
+      }).then(function() { busy = false; });
+    }
+    window.__ttzCheckUpdate = check;
+    setTimeout(function() { check('boot'); }, 60000);
+    setInterval(function() { check('timer'); }, 30 * 60000);
+    try { document.addEventListener('visibilitychange', function() { if (!document.hidden) setTimeout(function() { check('resume'); }, 20000); }); } catch (e) {}
+  })();
 })();

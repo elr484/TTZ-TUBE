@@ -50578,8 +50578,11 @@ app.post('/ttz/restart', function (req, res) {
   }, 60);
 });
 
-app.listen(PORT, function () {
+var _ttzSrv = app.listen(PORT, function () {
   dialServer.start();
 });
+/* v1.17.1: a 2nd copy of this service (e.g. old + new pin in one TizenBrew session) must not crash the
+   TizenBrew service with an unhandled EADDRINUSE; the copy that already owns the port keeps serving. */
+try { _ttzSrv.on('error', function (e) { try { console.log('[TTZ] service listen error: ' + (e && e.code)); } catch (x) {} }); } catch (e) {}
 
 module.exports = service;
