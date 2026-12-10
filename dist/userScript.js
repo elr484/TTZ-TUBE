@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.18.0';
+  const VER = '1.18.1';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -3002,5 +3002,14 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     setTimeout(function() { check('boot'); }, 60000);
     setInterval(function() { check('timer'); }, 30 * 60000);
     try { document.addEventListener('visibilitychange', function() { if (!document.hidden) setTimeout(function() { check('resume'); }, 20000); }); } catch (e) {}
+    // v1.18.1: also look ~25 s after a video is left (the 30-min timer usually fires while a video plays and is skipped)
+    try {
+      let wasWatch = (location.hash || '').indexOf('/watch') !== -1;
+      window.addEventListener('hashchange', function() {
+        const w = (location.hash || '').indexOf('/watch') !== -1;
+        if (wasWatch && !w) setTimeout(function() { check('left-video'); }, 25000);
+        wasWatch = w;
+      });
+    } catch (e) {}
   })();
 })();
