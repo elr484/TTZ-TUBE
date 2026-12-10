@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.18.1';
+  const VER = '1.18.2';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -135,6 +135,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         try { (p.getAvailableQualityData() || []).forEach(function(d) { fmax = Math.max(fmax, parseInt(d.qualityLabel, 10) || 0); }); } catch (e) {}
         const on = enabled();
         ttzLog('codec_check', (on ? 'vp9pref=ON' : 'vp9pref=OFF') + ' codec=' + codecs + ' size=' + v.videoWidth + 'x' + v.videoHeight + ' maxAvail=' + fmax + 'p drop=' + dropped);
+        ttzReportPlayback(codecs, fmax);
         if (on && v.videoHeight <= 360 && fmax <= 360 && vidId()) {
           const ex = JSON.parse(localStorage.getItem(EX_KEY) || '{}') || {};
           if (!ex[vidId()]) {
@@ -146,6 +147,24 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         }
       } catch (e) {}
     }
+    // v1.18.2: send the codec / size / dropped frames to the PC (TTZ Mobile "TTZ-TUBE on the TV" card). Light: one small POST.
+    function ttzReportPlayback(codecs, fmax) {
+      try {
+        const v = document.querySelector('video');
+        if (!v || typeof window.__ttzReport !== 'function') return;
+        let d = 0, t = 0;
+        try { const q = v.getVideoPlaybackQuality(); d = q.droppedVideoFrames || 0; t = q.totalVideoFrames || 0; } catch (e) {}
+        if (!codecs) { try { codecs = String(document.querySelector('.html5-video-player').getStatsForNerds().codecs || '').slice(0, 60); } catch (e) {} }
+        window.__ttzReport({ ttz_event: 'codec_check', ttz_codec: codecs || '', ttz_res: v.videoWidth + 'x' + v.videoHeight,
+          ttz_dropped: d, ttz_total: t, ttz_vp9pref: enabled() ? 1 : 0, ttz_fmax: fmax || 0 });
+      } catch (e) {}
+    }
+    setInterval(function() {
+      try {
+        const v = document.querySelector('video');
+        if ((location.hash || '').indexOf('/watch') !== -1 && v && !v.paused && v.videoHeight) ttzReportPlayback('', 0);
+      } catch (e) {}
+    }, 120000);
     function arm() { try { clearTimeout(_t); if ((location.hash || '').indexOf('/watch') !== -1) _t = setTimeout(check, 15000); } catch (e) {} }
     try { window.addEventListener('hashchange', arm); } catch (e) {}
     setTimeout(arm, 1500);
@@ -1533,6 +1552,18 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   })();
   const _ttzRelayBase = 'http://localhost:' + _ttzLocalRelayPort;
   const _ttzPcBeaconUrl = 'http://192.168.50.2:5000/api/tv/ttztube/telemetry';
+  // v1.18.2: tell the PC which TTZ-TUBE version is running (+ codec_check results). Versions/codec only, no history.
+  window.__ttzReport = function(extra) {
+    try {
+      const ev = Object.assign({ kind: 'ttz_status', ttz_version: VER, ts: new Date().toISOString() }, extra || {});
+      const beacon = function() {
+        try { const img = new Image(); img.onload = img.onerror = function() {}; img.src = _ttzPcBeaconUrl + '?payload=' + encodeURIComponent(JSON.stringify([ev])) + '&_t=' + Date.now(); } catch (e) {}
+      };
+      fetch(_ttzRelayBase + '/ttz/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: [ev] }) })
+        .then(function(r) { return r.json(); }).then(function(d) { if (!d || !d.ok) beacon(); }).catch(beacon);
+    } catch (e) {}
+  };
+  setTimeout(function() { try { window.__ttzReport({ ttz_event: 'boot' }); } catch (e) {} }, 20000);
 
   let _ttzKidsFilter = { kids_mode: false, blocked_channels: [], approved_channels: [], blocked_keywords: [] };
   try {
