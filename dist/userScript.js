@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.18.2';
+  const VER = '1.18.3';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1555,7 +1555,9 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   // v1.18.2: tell the PC which TTZ-TUBE version is running (+ codec_check results). Versions/codec only, no history.
   window.__ttzReport = function(extra) {
     try {
-      const ev = Object.assign({ kind: 'ttz_status', ttz_version: VER, ts: new Date().toISOString() }, extra || {});
+      let capInfo = {};
+      try { const c = ttzResCap(); capInfo = { ttz_max_res: c.max, ttz_cap_source: c.source }; } catch (e) {}
+      const ev = Object.assign({ kind: 'ttz_status', ttz_version: VER, ts: new Date().toISOString() }, capInfo, extra || {});
       const beacon = function() {
         try { const img = new Image(); img.onload = img.onerror = function() {}; img.src = _ttzPcBeaconUrl + '?payload=' + encodeURIComponent(JSON.stringify([ev])) + '&_t=' + Date.now(); } catch (e) {}
       };
@@ -1563,6 +1565,93 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         .then(function(r) { return r.json(); }).then(function(d) { if (!d || !d.ok) beacon(); }).catch(beacon);
     } catch (e) {}
   };
+  // ---- v1.18.3: 1080p default cap, 1440p opt-in (Eric 12/10 4:47 PM: "Cap at 1080p but keep 1440p as an option I can turn on") ----
+  // Default: playback never goes above 1080p (1080p60 included). Opt-in "Allow 1440p (may stutter)" raises the cap to 1440p.
+  // Where the opt-in comes from (first match wins):
+  //   1. TTZ Mobile -> Tools -> TV -> "TTZ-TUBE on the TV" card -> "Allow 1440p (may stutter)". The PC puts ttz_allow_1440p into the
+  //      filter answer that this page already polls every 12 s through the TizenBrew relay (PC -> TV channel).
+  //   2. TizenTube Settings -> Video Player -> "Preferred Video Quality" = 1440p (allow) or 1080p (cap). Read-only here, never written.
+  // Never uses setPlaybackQualityRange (ttz24: it can hide the quality menu), never strips formats, never reloads the page.
+  // Uses the player's own "fixed quality" choice, so YouTube's automatic quality stays free to drop lower (e.g. weak Wi-Fi).
+  function ttzPcAllow1440() {
+    try { const v = localStorage.getItem('ttz_pc_allow_1440p'); if (v === '1') return true; if (v === '0') return false; } catch (e) {}
+    return null;
+  }
+  function ttzSettingsQuality() {
+    const q = String(ttzReadCfg().preferredVideoQuality || 'auto').toLowerCase();
+    return q;
+  }
+  function ttzResCap() {
+    const pc = ttzPcAllow1440();
+    if (pc !== null) return { max: pc ? 1440 : 1080, source: 'mobile' };
+    const q = ttzSettingsQuality();
+    if (q === '1440p') return { max: 1440, source: 'tv-settings' };
+    if (q === '1080p') return { max: 1080, source: 'tv-settings' };
+    return { max: 1080, source: 'default' };
+  }
+  function ttzQualityHeight(d) {
+    if (!d) return 0;
+    return parseInt(d.qualityLabel || d.quality || '', 10) || 0;
+  }
+  // Pure decision (no side effects, unit-tested in tests/test_res_cap.js).
+  //   ladder : player.getAvailableQualityData()  -> [{quality:'hd1080', qualityLabel:'1080p'}, ...]
+  //   capMax : 1080 (default) or 1440 (opt-in)
+  //   curH   : <video>.videoHeight (what is really playing)
+  //   ourPin : the quality id WE pinned for the current video ('' if none)
+  // -> {action:'none'} | {action:'fix', quality, height}  = choose that quality (the same thing as picking it in the
+  //    player's resolution menu)  | {action:'release'} = undo our own pin (back to automatic)
+  // A resolution the viewer picked by hand that is inside the cap is never touched: we only act when the picture is
+  // actually taller than the cap, or to undo a pin we made ourselves.
+  function ttzCapDecision(ladder, capMax, curH, ourPin) {
+    const list = (Array.isArray(ladder) ? ladder : []).map(function(d) { return { id: d && d.quality, h: ttzQualityHeight(d) }; }).filter(function(x) { return x.id && x.h > 0; });
+    if (!list.length) return { action: 'none', why: 'no-ladder' };
+    let best = null; list.forEach(function(x) { if (x.h <= capMax && (!best || x.h > best.h)) best = x; });
+    if (!best || best.h < 720) return { action: 'none', why: 'no-hd-below-cap' };   // never pin a low ladder (360p trap)
+    if (curH > capMax) return { action: 'fix', quality: best.id, height: best.h };
+    if (ourPin) {
+      const pin = list.filter(function(x) { return x.id === ourPin; })[0];
+      if (!pin || pin.h < capMax) return { action: 'release' };   // 1440p allowed again (or pin gone): back to automatic
+    }
+    return { action: 'none', why: 'within-cap' };
+  }
+  let _ttzOurPin = '';
+  let _ttzPinVid = '';
+  let _ttzPinAt = 0;
+  let _ttzPinGaveUp = false;
+  function ttzVidId() { const m = (location.hash || '').match(/[?&]v=([^&]+)/); return m ? m[1] : ''; }
+  function ttzEnforceResCap(reason) {
+    try {
+      if ((location.hash || '').indexOf('/watch') === -1) return;
+      const p = document.querySelector('.html5-video-player'), v = document.querySelector('video');
+      if (!p || !v || typeof p.setPlaybackQuality !== 'function' || !v.videoHeight || v.readyState < 2 || v.paused) return;
+      const vid = ttzVidId();
+      if (vid !== _ttzPinVid) { _ttzPinVid = vid; _ttzOurPin = ''; _ttzPinAt = 0; _ttzPinGaveUp = false; }   // YouTube forgets a fixed quality on the next video
+      const cap = ttzResCap();
+      let ladder = [];
+      try { ladder = p.getAvailableQualityData() || []; } catch (e) {}
+      let d = ttzCapDecision(ladder, cap.max, v.videoHeight, _ttzOurPin);
+      // picture still above the cap 20 s after our pin -> the pin did not stick; stop trying for this video (no quality flip-flop)
+      if (d.action === 'fix' && _ttzOurPin === d.quality && _ttzPinAt && Date.now() - _ttzPinAt > 20000) {
+        if (!_ttzPinGaveUp) { _ttzPinGaveUp = true; ttzLog('res_cap', 'cap ' + cap.max + 'p: still ' + v.videoHeight + 'p after pinning ' + d.quality + '; leaving it'); }
+        d = { action: 'none' };
+      }
+      if (d.action === 'fix') {
+        p.setPlaybackQuality(d.quality);
+        if (_ttzOurPin !== d.quality) _ttzPinAt = Date.now();
+        _ttzOurPin = d.quality;
+        ttzLog('res_cap', 'cap ' + cap.max + 'p (' + cap.source + '): playing ' + v.videoHeight + 'p -> set ' + d.quality + ' [' + (reason || '') + ']');
+      } else if (d.action === 'release') {
+        p.setPlaybackQuality('auto');
+        _ttzOurPin = '';
+        ttzLog('res_cap', 'cap ' + cap.max + 'p (' + cap.source + '): released our pin, back to automatic [' + (reason || '') + ']');
+      }
+    } catch (e) {}
+  }
+  window.__ttzResCap = ttzResCap;
+  window.__ttzCapDecision = ttzCapDecision;
+  setInterval(function() { ttzEnforceResCap('timer'); }, 5000);
+  try { window.addEventListener('hashchange', function() { setTimeout(function() { ttzEnforceResCap('nav'); }, 4000); setTimeout(function() { ttzEnforceResCap('nav2'); }, 12000); }); } catch (e) {}
+
   setTimeout(function() { try { window.__ttzReport({ ttz_event: 'boot' }); } catch (e) {} }, 20000);
 
   let _ttzKidsFilter = { kids_mode: false, blocked_channels: [], approved_channels: [], blocked_keywords: [] };
@@ -1581,6 +1670,17 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   function ttzSaveFilterCache(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     _ttzKidsFilter = cfg;
+    // v1.18.3: PC -> TV setting "Allow 1440p" (TTZ Mobile TV card). Only stored locally; never reloads.
+    try {
+      if (typeof cfg.ttz_allow_1440p === 'boolean') {
+        const want = cfg.ttz_allow_1440p ? '1' : '0';
+        if (localStorage.getItem('ttz_pc_allow_1440p') !== want) {
+          localStorage.setItem('ttz_pc_allow_1440p', want);
+          ttzLog('res_cap_setting', 'PC says allow 1440p = ' + (cfg.ttz_allow_1440p ? 'ON' : 'OFF'));
+          setTimeout(function() { ttzEnforceResCap('pc-setting'); }, 500);
+        }
+      }
+    } catch (e) {}
       // v1.16.5: Only reload when mobile Restart explicitly issues a strictly newer timestamp nonce (>30s after boot)
       if (cfg && typeof cfg.reload_nonce === 'number' && cfg.reload_nonce > 0) {
         if (typeof window._ttzReloadNonce === 'number' && cfg.reload_nonce > window._ttzReloadNonce && (performance.now() > 25000)) {
