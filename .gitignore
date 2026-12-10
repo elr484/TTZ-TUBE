@@ -5,3 +5,7 @@ ttz_kids_lists.json
 ttz_kids_lists.json.tmp
 
 tizentube_shield.log
+flagged_search_log.txt
+__pycache__/
+*.pyc
+yt_oauth_*.json
