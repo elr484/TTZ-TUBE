@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.17.3';
+  const VER = '1.18.0';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -67,6 +67,90 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       localStorage.setItem('ttz_shield_log', JSON.stringify(arr));
     } catch (e) {}
   }
+
+  // ---- v1.18.0 prefer VP9 over AV1 (Eric-approved 12/10) ----------------------------------------------
+  // This TV drops ~2% of frames in bursts at 1080p60 AV1 (one hitch per segment). We tell YouTube that AV1
+  // cannot be decoded, and ONLY AV1: VP9 / H.264 / audio answers stay exactly as the TV gave them, so YouTube
+  // picks VP9 (or avc1 when a video has no VP9) and every resolution (1080p, 1080p60, 1440p) stays available.
+  // OFF SWITCH (any one): localStorage ttz_prefer_vp9 = '0'  |  ytaf-configuration.preferVp9OverAv1 = false  |
+  //   run window.__ttzSetPreferVp9(false) in the console | pin an older tag (<= v1.17.3).
+  // Safety net: if a video ends up at <=360p with the block on, that video is exempted and the page reloads once.
+  (function ttzPreferVp9() {
+    const AV1_RE = /av01|(?:^|[^a-z0-9])av1(?:$|[^a-z0-9])/i;
+    const EX_KEY = 'ttz_vp9_exempt';
+    function vidId() { const m = (location.hash || '').match(/[?&]v=([^&]+)/); return m ? m[1] : ''; }
+    function enabled() {
+      try {
+        if (localStorage.getItem('ttz_prefer_vp9') === '0') return false;
+        const c = JSON.parse(localStorage.getItem('ytaf-configuration') || '{}') || {};
+        if (c.preferVp9OverAv1 === false) return false;
+        const id = vidId();
+        if (id) { const ex = JSON.parse(localStorage.getItem(EX_KEY) || '{}') || {}; if (ex[id] && Date.now() - ex[id] < 24 * 3600 * 1000) return false; }
+      } catch (e) {}
+      return true;
+    }
+    function isAv1(type) { return typeof type === 'string' && AV1_RE.test(type); }
+    window.__ttzPreferVp9Active = enabled;
+    window.__ttzSetPreferVp9 = function(on, reload) {
+      try { localStorage.setItem('ttz_prefer_vp9', on ? '1' : '0'); } catch (e) {}
+      ttzLog('prefer_vp9_switch', on ? 'ON' : 'OFF');
+      if (reload) { try { location.reload(); } catch (e) {} }
+      return enabled();
+    };
+    try {
+      if (window.MediaSource && typeof MediaSource.isTypeSupported === 'function') {
+        const o = MediaSource.isTypeSupported;
+        MediaSource.isTypeSupported = function(type) { if (isAv1(type) && enabled()) return false; return o.apply(this, arguments); };
+      }
+    } catch (e) {}
+    try {
+      if (window.HTMLMediaElement && HTMLMediaElement.prototype.canPlayType) {
+        const o = HTMLMediaElement.prototype.canPlayType;
+        HTMLMediaElement.prototype.canPlayType = function(type) { if (isAv1(type) && enabled()) return ''; return o.apply(this, arguments); };
+      }
+    } catch (e) {}
+    try {
+      if (window.MediaCapabilities && MediaCapabilities.prototype.decodingInfo) {
+        const o = MediaCapabilities.prototype.decodingInfo;
+        MediaCapabilities.prototype.decodingInfo = function(cfg) {
+          try {
+            if (cfg && cfg.video && isAv1(cfg.video.contentType) && enabled()) {
+              return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
+            }
+          } catch (e) {}
+          return o.apply(this, arguments);
+        };
+      }
+    } catch (e) {}
+    // One light check ~15 s into each video: log codec/size/dropped frames (for verification) and rescue a 360p fallback.
+    let _t = null;
+    function check() {
+      try {
+        const v = document.querySelector('video'), p = document.querySelector('.html5-video-player');
+        if (!v || !p || (location.hash || '').indexOf('/watch') === -1) return;
+        if (v.paused || !v.videoHeight || v.readyState < 2) { _t = setTimeout(check, 10000); return; }
+        let codecs = '', dropped = '', fmax = 0;
+        try { codecs = String(p.getStatsForNerds().codecs || '').slice(0, 60); } catch (e) {}
+        try { const q = v.getVideoPlaybackQuality(); dropped = q.droppedVideoFrames + '/' + q.totalVideoFrames; } catch (e) {}
+        try { (p.getAvailableQualityData() || []).forEach(function(d) { fmax = Math.max(fmax, parseInt(d.qualityLabel, 10) || 0); }); } catch (e) {}
+        const on = enabled();
+        ttzLog('codec_check', (on ? 'vp9pref=ON' : 'vp9pref=OFF') + ' codec=' + codecs + ' size=' + v.videoWidth + 'x' + v.videoHeight + ' maxAvail=' + fmax + 'p drop=' + dropped);
+        if (on && v.videoHeight <= 360 && fmax <= 360 && vidId()) {
+          const ex = JSON.parse(localStorage.getItem(EX_KEY) || '{}') || {};
+          if (!ex[vidId()]) {
+            ex[vidId()] = Date.now();
+            localStorage.setItem(EX_KEY, JSON.stringify(ex));
+            ttzLog('vp9_rescue', 'only <=360p with AV1 blocked; exempting this video and reloading once');
+            location.reload();
+          }
+        }
+      } catch (e) {}
+    }
+    function arm() { try { clearTimeout(_t); if ((location.hash || '').indexOf('/watch') !== -1) _t = setTimeout(check, 15000); } catch (e) {} }
+    try { window.addEventListener('hashchange', arm); } catch (e) {}
+    setTimeout(arm, 1500);
+    try { ttzLog('prefer_vp9', 'init ' + (enabled() ? 'ON' : 'OFF')); } catch (e) {}
+  })();
 
   // 0. TTZ Midnight Obsidian Ambient Theme (replaces flat boring gray with sleek deep-navy & cyan glow; pure black during video!)
   function injectTtzTheme() {
