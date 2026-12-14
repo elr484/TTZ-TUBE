@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.18.3';
+  const VER = '1.18.4';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -77,6 +77,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   // Safety net: if a video ends up at <=360p with the block on, that video is exempted and the page reloads once.
   (function ttzPreferVp9() {
     const AV1_RE = /av01|(?:^|[^a-z0-9])av1(?:$|[^a-z0-9])/i;
+    const FPS_RE = /framerate\s*=\s*(\d+(?:\.\d+)?)/i;
     const EX_KEY = 'ttz_vp9_exempt';
     function vidId() { const m = (location.hash || '').match(/[?&]v=([^&]+)/); return m ? m[1] : ''; }
     function enabled() {
@@ -89,7 +90,19 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       } catch (e) {}
       return true;
     }
+    function cap30Enabled() {
+      try { if (localStorage.getItem('ttz_cap_30fps') === '0') return false; } catch (e) {}
+      return enabled();
+    }
     function isAv1(type) { return typeof type === 'string' && AV1_RE.test(type); }
+    function isHighFpsType(type) {
+      if (typeof type !== 'string') return false;
+      const m = type.match(FPS_RE);
+      return !!(m && parseFloat(m[1]) > 35);
+    }
+    function isHighFpsCfg(cfg) {
+      return !!(cfg && cfg.video && (Number(cfg.video.framerate) > 35 || isHighFpsType(cfg.video.contentType)));
+    }
     window.__ttzPreferVp9Active = enabled;
     window.__ttzSetPreferVp9 = function(on, reload) {
       try { localStorage.setItem('ttz_prefer_vp9', on ? '1' : '0'); } catch (e) {}
@@ -97,16 +110,29 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       if (reload) { try { location.reload(); } catch (e) {} }
       return enabled();
     };
+    window.__ttzCap30FpsActive = cap30Enabled;
+    window.__ttzSetCap30Fps = function(on, reload) {
+      try { localStorage.setItem('ttz_cap_30fps', on ? '1' : '0'); } catch (e) {}
+      ttzLog('cap_30fps_switch', on ? 'ON' : 'OFF');
+      if (reload) { try { location.reload(); } catch (e) {} }
+      return cap30Enabled();
+    };
     try {
       if (window.MediaSource && typeof MediaSource.isTypeSupported === 'function') {
         const o = MediaSource.isTypeSupported;
-        MediaSource.isTypeSupported = function(type) { if (isAv1(type) && enabled()) return false; return o.apply(this, arguments); };
+        MediaSource.isTypeSupported = function(type) {
+          if ((isAv1(type) && enabled()) || (isHighFpsType(type) && cap30Enabled())) return false;
+          return o.apply(this, arguments);
+        };
       }
     } catch (e) {}
     try {
       if (window.HTMLMediaElement && HTMLMediaElement.prototype.canPlayType) {
         const o = HTMLMediaElement.prototype.canPlayType;
-        HTMLMediaElement.prototype.canPlayType = function(type) { if (isAv1(type) && enabled()) return ''; return o.apply(this, arguments); };
+        HTMLMediaElement.prototype.canPlayType = function(type) {
+          if ((isAv1(type) && enabled()) || (isHighFpsType(type) && cap30Enabled())) return '';
+          return o.apply(this, arguments);
+        };
       }
     } catch (e) {}
     try {
@@ -114,7 +140,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         const o = MediaCapabilities.prototype.decodingInfo;
         MediaCapabilities.prototype.decodingInfo = function(cfg) {
           try {
-            if (cfg && cfg.video && isAv1(cfg.video.contentType) && enabled()) {
+            if ((cfg && cfg.video && isAv1(cfg.video.contentType) && enabled()) || (isHighFpsCfg(cfg) && cap30Enabled())) {
               return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
             }
           } catch (e) {}
@@ -134,7 +160,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         try { const q = v.getVideoPlaybackQuality(); dropped = q.droppedVideoFrames + '/' + q.totalVideoFrames; } catch (e) {}
         try { (p.getAvailableQualityData() || []).forEach(function(d) { fmax = Math.max(fmax, parseInt(d.qualityLabel, 10) || 0); }); } catch (e) {}
         const on = enabled();
-        ttzLog('codec_check', (on ? 'vp9pref=ON' : 'vp9pref=OFF') + ' codec=' + codecs + ' size=' + v.videoWidth + 'x' + v.videoHeight + ' maxAvail=' + fmax + 'p drop=' + dropped);
+        ttzLog('codec_check', (on ? 'vp9pref=ON' : 'vp9pref=OFF') + ' fps30=' + (cap30Enabled() ? 'ON' : 'OFF') + ' codec=' + codecs + ' size=' + v.videoWidth + 'x' + v.videoHeight + ' maxAvail=' + fmax + 'p drop=' + dropped);
         ttzReportPlayback(codecs, fmax);
         if (on && v.videoHeight <= 360 && fmax <= 360 && vidId()) {
           const ex = JSON.parse(localStorage.getItem(EX_KEY) || '{}') || {};
