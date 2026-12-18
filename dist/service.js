@@ -50539,11 +50539,10 @@ app.post('/ttz/telemetry', function (req, res) {
 });
 
 
-/* TTZ_NATIVE_RESTART_V3: Refreshes TizenBrew modulesCache live via ws://127.0.0.1:8081 (Events.GetModules=4)
-   and cold-kills ONLY the foreground TizenBrewStandalone UI via tizen.application.kill (keeps master service alive!) */
-app.post('/ttz/restart', function (req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  try { res.status(200).json({ ok: true, action: 'refresh_modules_and_kill_ui' }); } catch (e) {}
+/* TTZ_NATIVE_RESTART_V4: Refreshes TizenBrew modulesCache live via ws://127.0.0.1:8081 (Events.GetModules=4)
+   and cold-kills ONLY the foreground TizenBrewStandalone UI via tizen.application.kill (keeps master service alive!).
+   When relaunchAfterMs > 0, relaunches natively from inside Tizen so it never sticks at visible:false. */
+function _ttzRefreshAndKillUi(relaunchAfterMs) {
   setTimeout(function () {
     // 1. Force TizenBrew master service to refresh modulesCache from jsDelivr right now!
     try {
@@ -50561,10 +50560,10 @@ app.post('/ttz/restart', function (req, res) {
     // 2. Cold-kill ONLY the foreground TizenBrewStandalone UI (never process.exit master service!)
     setTimeout(function () {
       try {
+        var tbPkg = tizen.application.getAppInfo().packageId;
+        var targetId = tbPkg + '.' + (commonjsGlobal.isTizenTube ? 'TizenTubeStandalone' : 'TizenBrewStandalone');
         tizen.application.getAppsContext(function (appsContext) {
           try {
-            var tbPkg = tizen.application.getAppInfo().packageId;
-            var targetId = tbPkg + '.' + (commonjsGlobal.isTizenTube ? 'TizenTubeStandalone' : 'TizenBrewStandalone');
             for (var i = 0; i < appsContext.length; i++) {
               if (appsContext[i] && appsContext[i].appId === targetId && appsContext[i].id) {
                 tizen.application.kill(appsContext[i].id, function () {}, function () {});
@@ -50573,9 +50572,38 @@ app.post('/ttz/restart', function (req, res) {
             }
           } catch (e) {}
         });
+        if (relaunchAfterMs > 0) {
+          setTimeout(function () {
+            try { tizen.application.launch(targetId, function () {}, function () {}); } catch (e) {}
+          }, relaunchAfterMs);
+        }
       } catch (e) {}
     }, 500);
   }, 60);
+}
+
+app.options('/ttz/restart', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  try { res.status(204).end(); } catch (e) {}
+});
+app.post('/ttz/restart', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.status(200).json({ ok: true, action: 'refresh_modules_kill_and_relaunch_ui' }); } catch (e) {}
+  _ttzRefreshAndKillUi(1600);
+});
+
+app.options('/ttz/close', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  try { res.status(204).end(); } catch (e) {}
+});
+app.post('/ttz/close', function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try { res.status(200).json({ ok: true, action: 'refresh_modules_and_close_ui' }); } catch (e) {}
+  _ttzRefreshAndKillUi(0);
 });
 
 var _ttzSrv = app.listen(PORT, function () {

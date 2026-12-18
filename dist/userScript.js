@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.18.5';
+  const VER = '1.18.6';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -1682,6 +1682,26 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   try { window.addEventListener('hashchange', function() { setTimeout(function() { ttzEnforceResCap('nav'); }, 4000); setTimeout(function() { ttzEnforceResCap('nav2'); }, 12000); }); } catch (e) {}
 
   setTimeout(function() { try { window.__ttzReport({ ttz_event: 'boot' }); } catch (e) {} }, 20000);
+
+  // v1.18.6: Clean cold-exit when backing out of TizenBrew / switching away (so next launch loads fresh like the first time)
+  (function ttzCleanExitOnHide() {
+    var _hideTimer = null;
+    document.addEventListener('visibilitychange', function() {
+      try {
+        if (document.visibilityState === 'visible') {
+          if (_hideTimer) { clearTimeout(_hideTimer); _hideTimer = null; }
+          return;
+        }
+        if (performance.now() < 15000) return; // ignore brief boot-time visibility transitions
+        if (_hideTimer) clearTimeout(_hideTimer);
+        _hideTimer = setTimeout(function() {
+          if (document.visibilityState !== 'hidden') return;
+          try { fetch('http://127.0.0.1:8085/ttz/close', { method: 'POST', mode: 'no-cors', keepalive: true }).catch(function() {}); } catch (e) {}
+          try { if (window.tizen && tizen.application) tizen.application.getCurrentApplication().exit(); } catch (e) {}
+        }, 2000);
+      } catch (e) {}
+    });
+  })();
 
   let _ttzKidsFilter = { kids_mode: false, blocked_channels: [], approved_channels: [], blocked_keywords: [] };
   try {
