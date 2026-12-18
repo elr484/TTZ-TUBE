@@ -38,7 +38,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
 ;(function(){
   if (window.__ttzShieldActive) return;
   window.__ttzShieldActive = true;
-  const VER = '1.18.4';
+  const VER = '1.18.5';
   // TizenTube core strips adaptiveFormats to preferredVideoCodec (mimeType.includes("vp9")).
   // On videos whose HD/4K exist only as AV1/AVC, that leaves just 360p VP9 and hides
   // the resolution menu. Never strip formats by codec; keep every quality option.
@@ -265,13 +265,13 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         border-right-color: #00f0ff !important;
         border-bottom-color: #00f0ff !important;
         border-left-color: #00f0ff !important;
-        box-shadow: 0 0 18px 3px rgba(0, 240, 255, 0.72) !important;
+        box-shadow: 0 0 0 2.5px #00f0ff !important;
         border-radius: 12px !important;
       }
       ytlr-tile-renderer.zylon-focus ytlr-thumbnail-details {
         outline: none !important;
         outline-offset: 0 !important;
-        box-shadow: 0 0 18px 3px rgba(0, 240, 255, 0.72) !important;
+        box-shadow: 0 0 0 2.5px #00f0ff !important;
         border-radius: 12px !important;
       }
       ytlr-guide-entry-renderer.zylon-focus ytlr-button,
@@ -280,7 +280,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-tv-secondary-nav-item-renderer.zylon-focus ytlr-button,
       ytlr-chip-cloud-chip-renderer.zylon-focus {
         outline: none !important;
-        box-shadow: inset 0 0 0 3px #00f0ff, inset 0 0 14px rgba(0, 240, 255, 0.52) !important;
+        box-shadow: inset 0 0 0 3px #00f0ff !important;
         border-radius: 14px !important;
       }
       /* ---- ttz30: focused sidebar guide entries keep crisp white text/icons
@@ -353,7 +353,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       ytlr-video-owner-renderer.zylon-focus yt-button-container,
       ytlr-pivot.zylon-focus {
         outline: none !important;
-        box-shadow: inset 0 0 0 2.5px #00f0ff, inset 0 0 14px rgba(0, 240, 255, 0.52) !important;
+        box-shadow: inset 0 0 0 2.5px #00f0ff !important;
         background-color: #15082e !important;
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #00f0ff !important;
@@ -386,11 +386,11 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       .ytlr-progress-bar__playhead,
       .ytp-scrubber-button {
         background-color: #00f0ff !important;
-        box-shadow: 0 0 14px 3px rgba(0, 240, 255, 0.9) !important;
+        box-shadow: 0 0 0 2.5px #00f0ff !important;
         border: 2px solid #ffffff !important;
       }
       ytlr-progress-bar.zylon-focus [idomkey="slider"] {
-        box-shadow: 0 0 12px 2px rgba(0, 240, 255, 0.7) !important;
+        box-shadow: 0 0 0 2px #00f0ff !important;
       }
       ytlr-progress-bar [idomkey="elapsedTime"] {
         color: #00f0ff !important;
@@ -423,7 +423,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         border: 2px solid rgba(168, 85, 247, 0.4) !important;
         border-radius: 16px !important;
         color: #ffffff !important;
-        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 240, 255, 0.18) !important;
+        box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.25) !important;
       }
       .TskSrf .wIU0Sb > :first-child,
       .TskSrf .wIU0Sb > :first-child yt-formatted-string {
@@ -479,7 +479,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #ffffff !important;
         outline: none !important;
-        box-shadow: inset 0 0 0 2.5px #00f0ff, inset 0 0 14px rgba(0, 240, 255, 0.52) !important;
+        box-shadow: inset 0 0 0 2.5px #00f0ff !important;
         border-radius: 12px !important;
       }
       /* Prevent double nested cyan pill when outer ytlr-button wraps an inner .lu66D / yt-button-container */
@@ -548,7 +548,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         color: #ffffff !important;
         outline: 3px solid #00f0ff !important;
         outline-offset: 2px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+        box-shadow: 0 0 0 2.5px #00f0ff !important;
       }
       html body.app-quality-root .Vil2sd,
       html body.app-quality-root .BZ345e,
@@ -589,10 +589,10 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       html body.app-quality-root .Sh6AOb.JazEfe .efrBFe {
         background-color: #06283d !important;
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
-        box-shadow: 0 0 10px rgba(0, 240, 255, 0.45) !important;
+        box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.55) !important;
       }
       html body.app-quality-root .hPAIw.NNrYzc.bF7W5e .qk5RXc {
-        box-shadow: 0 0 0 0.375rem #00f0ff, 0 0 16px 3px rgba(0, 240, 255, 0.75) !important;
+        box-shadow: 0 0 0 0.375rem #00f0ff !important;
       }
 
       /* Native YouTube card focus paints a white ::before with !important */
@@ -624,7 +624,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       .ytaf-ui-container :focus {
         outline: 3px solid #00f0ff !important;
         outline-offset: 2px !important;
-        box-shadow: 0 0 16px 3px rgba(0, 240, 255, 0.75), 0 0 24px 2px rgba(168, 85, 247, 0.4) !important;
+        box-shadow: 0 0 0 2.5px #00f0ff !important;
         background-color: #15082e !important;
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         color: #ffffff !important;
@@ -652,7 +652,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         background-color: #06283d !important;
         background-image: linear-gradient(135deg, #15082e 0%, #1d0a3d 45%, #06283d 100%) !important;
         border-color: #00f0ff !important;
-        box-shadow: 0 0 10px rgba(0, 240, 255, 0.55) !important;
+        box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.65) !important;
       }
       .ytaf-ui-container input[type='checkbox']:checked::after {
         content: '' !important;
@@ -818,6 +818,9 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
         color: #ffffff !important;
         fill: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
+      }
+      ytlr-tile-renderer, ytlr-rich-grid-media, ytlr-video-renderer {
+        transition: none !important;
       }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -1233,7 +1236,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       }
     } catch (e) {}
   }
-  setInterval(renderTtzPlaybarMarkers, 3000);
+  setInterval(renderTtzPlaybarMarkers, 6000);
   // ttz45 seamless skip engine. Every TTZ skip (SponsorBlock backup watchdog,
   // sponsor chapters, transcript-detected plugs) goes through ttzSkipTo so:
   //  - only ONE seek happens per jump (a 2nd seek while the 1st is still
@@ -1387,7 +1390,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
       });
     } catch (e) {}
   }
-  setInterval(bindSeamlessSkipper, 2000);
+  setInterval(bindSeamlessSkipper, 5000);
   function triggerPendingTranscript() {
     try {
       const m = (location.hash || '').match(/[?&]v=([^&]+)/);
@@ -1405,7 +1408,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
     } catch (e) {}
   }
   window.addEventListener('hashchange', () => { setTimeout(triggerPendingTranscript, 350); });
-  setInterval(triggerPendingTranscript, 2500);
+  setInterval(triggerPendingTranscript, 6000);
 
 
   // 3. Drop Primetime Channels shelves / guide entries from browse, guide,
@@ -1675,7 +1678,7 @@ var e,t,i="function"==typeof Symbol?Symbol:{},n=i.iterator||"@@iterator",a=i.toS
   }
   window.__ttzResCap = ttzResCap;
   window.__ttzCapDecision = ttzCapDecision;
-  setInterval(function() { ttzEnforceResCap('timer'); }, 5000);
+  setInterval(function() { ttzEnforceResCap('timer'); }, 12000);
   try { window.addEventListener('hashchange', function() { setTimeout(function() { ttzEnforceResCap('nav'); }, 4000); setTimeout(function() { ttzEnforceResCap('nav2'); }, 12000); }); } catch (e) {}
 
   setTimeout(function() { try { window.__ttzReport({ ttz_event: 'boot' }); } catch (e) {} }, 20000);
